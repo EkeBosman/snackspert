@@ -1116,10 +1116,17 @@ def api_route_proposals():
 @app.post("/api/routes/bewaar")
 def api_route_save():
     d = _body()
-    if not isinstance(d.get("stops"), list) or not d["stops"] or not d.get("name"):
+    stops = d.get("stops")
+    if not isinstance(stops, list) or not stops or not _text(d, "name", 200):
         return jsonify({"fout": "route zonder stops"}), 400
+    if not all(isinstance(s, dict) and _text(s, "name", 200) and _text(s, "place", 200) for s in stops):
+        raise BadInput("elke stop heeft een naam en een plaats nodig")
+    proposal = {"name": _text(d, "name", 200), "region": _text(d, "region", 200),
+                "km": _text(d, "km", 20) or "?", "duration": _text(d, "duration", 50),
+                "stops": [{"name": _text(s, "name", 200), "place": _text(s, "place", 200),
+                           "specialty": _text(s, "specialty", 200)} for s in stops[:30]]}
     with db.session() as conn:
-        rid = routeplan.save(conn, d)
+        rid = routeplan.save(conn, proposal)
     return jsonify({"ok": True, "id": rid})
 
 

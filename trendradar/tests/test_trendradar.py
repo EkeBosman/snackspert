@@ -1093,8 +1093,27 @@ def test_apify_retries_only_when_safe(monkeypatch):
         ap._start("https://x")  # niet opnieuw starten: dat zou dubbel kosten
     assert len(calls) == 1
     calls.clear()
-    monkeypatch.setattr(ap.requests, "get", flaky(rq.Timeout("traag")))
-    assert ap._get("https://x") == "ok" and len(calls) == 2
+    from types import SimpleNamespace
+
+    ok = SimpleNamespace(status_code=200)
+    responses = iter([rq.Timeout("traag"), ok])
+
+    def get(*a, **k):
+        calls.append(1)
+        r = next(responses)
+        if isinstance(r, Exception):
+            raise r
+        return r
+
+    monkeypatch.setattr(ap.requests, "get", get)
+    assert ap._get("https://x") is ok and len(calls) == 2
+    calls.clear()
+    # Een haperende Apify (502) tijdens het wachten mag een betaalde run niet laten afbreken.
+    responses = iter([SimpleNamespace(status_code=502), ok])
+    assert ap._get("https://x") is ok and len(calls) == 2
+    calls.clear()
+    responses = iter([SimpleNamespace(status_code=404)])
+    assert ap._get("https://x").status_code == 404 and len(calls) == 1  # 404 is een echt antwoord
 
 
 def test_network_error_does_not_punish_sources(conn, monkeypatch):
@@ -1369,6 +1388,24 @@ def test_route_save_once_and_nested_place(conn):
     stops = json.loads(conn.execute("SELECT stops FROM routes").fetchone()[0])
     assert imports.parse_stop(stops[0]) == {"name": "Paul van Gurp", "place": "Colmschate, Deventer",
                                             "specialty": "burger"}
+
+
+def test_route_save_via_web_and_broken_input(conn):
+    from trendradar.web import app
+
+    client = app.test_client()
+    ok = {"name": "Deventer", "km": 35, "duration": "45 min", "stops": [
+        {"name": "Zaak A", "place": "Deventer", "specialty": None, "id": 1, "reasons": ["x"]},
+        {"name": "Zaak B", "place": "Zutphen", "specialty": "kroket"}]}
+    r = client.post("/api/routes/bewaar", json=ok)
+    assert r.status_code == 200 and r.get_json()["id"]
+    row = db.row_to_dict(conn.execute("SELECT km, stops FROM routes").fetchone())
+    assert row["km"] == "~35 km" and row["stops"][1] == "Zaak B (Zutphen) - kroket"
+    # Kapotte invoer geeft een nette melding, geen serverfout.
+    for bad in ({**ok, "stops": [1, "a", None]}, {**ok, "stops": [{"name": "Zonder plaats"}]}):
+        assert client.post("/api/routes/bewaar", json=bad).status_code == 400
+    odd = {"name": ["x"], "km": None, "stops": [{"name": {"a": 1}, "place": "X"}]}
+    assert client.post("/api/routes/bewaar", json=odd).status_code == 200
 
 
 def test_product_guess_needs_a_store_or_brand():
@@ -2197,3 +2234,16 @@ def test_ah_search_counts_only_ah_label_even_after_learning(conn, monkeypatch):
     assert new == ["AH Loaded kipcorn"]
     assert "Albert Heijn 1 (1)" in run.lines[-1]["tekst"]
     assert "label 'nieuw'" in db.get_state(conn, "supermarkt_status")["Albert Heijn"]["melding"]
+
+
+def test_shop_round_out_of_budget_does_not_restart_every_minute(conn, monkeypatch):
+    from trendradar import collector
+
+    ap = _apify_offline(monkeypatch)
+    monkeypatch.setattr(ap, "run_actor", lambda *a, **k: (_ for _ in ()).throw(AssertionError("geen run")))
+    budget.record(conn, "apify", 500.0, "tiktok", "alles op")
+    conn.commit()
+    settings = dict(config.DEFAULTS)
+    assert collector.shop_due(conn, settings)
+    collector.step_supermarkets_apify(collector.Run("supermarkt"), settings)
+    assert not collector.shop_due(conn, settings)                         # tijdstip afgehandeld
