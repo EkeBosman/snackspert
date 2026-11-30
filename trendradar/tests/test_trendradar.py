@@ -36,6 +36,8 @@ def offline(monkeypatch):
     def no_download(url):
         raise sitemaps.SitemapError(f"{url}: offline in tests")
     monkeypatch.setattr(sitemaps, "_download", no_download)
+    monkeypatch.setattr(news, "PAUSE_S", 0)
+    monkeypatch.setattr(news, "BACKOFF_S", 0)
 
 
 @pytest.fixture()
@@ -2125,3 +2127,54 @@ def test_ah_search_uses_ah_own_new_label(conn, monkeypatch):
     assert shown == ["Kesbeke Vers gesneden gember citroen"]
     st = db.get_state(conn, "supermarkt_status")["Albert Heijn"]
     assert st["scraper"] == "incognito_mode~albert-heijn-product-scraper"
+
+
+def test_reconcile_does_not_undo_its_own_correction(conn, monkeypatch):
+    """Eerst -$4,18 rechtzetten en de ronde erna +$4,67 terug: dat mag niet meer."""
+    from trendradar import collector
+
+    ap = _apify_offline(monkeypatch)
+    usage = iter([{"used_usd": 10.0, "limit_usd": 60.0, "cycle_end": "2026-12-15"},
+                  {"used_usd": 13.0, "limit_usd": 60.0, "cycle_end": "2026-12-15"},
+                  {"used_usd": 14.0, "limit_usd": 60.0, "cycle_end": "2026-12-15"}])
+    monkeypatch.setattr(ap, "account_usage", lambda: next(usage))
+    collector._reconcile_account(collector.Run("t"))                     # meetpunt
+    budget.record(conn, "apify", 5.0, "tiktok", "ronde")                 # tool telt $5, Apify rekent $3
+    conn.commit()
+    collector._reconcile_account(collector.Run("t"))
+    assert budget.spent_usd(conn, "apify") == pytest.approx(3.0)
+    budget.record(conn, "apify", 1.0, "tiktok", "ronde")                 # tool $1, Apify $1: klopt
+    conn.commit()
+    run = collector.Run("t")
+    collector._reconcile_account(run)
+    assert budget.spent_usd(conn, "apify") == pytest.approx(4.0)          # geen terugdraaiende correctie
+    assert not any("rechtgezet" in line["tekst"] for line in run.lines)
+
+
+def test_google_news_rate_limit_is_respected(monkeypatch):
+    calls = []
+
+    class R:
+        def __init__(self, code):
+            self.status_code, self.headers, self.text = code, {}, "<rss><channel></channel></rss>"
+        def raise_for_status(self):
+            if self.status_code >= 400:
+                raise news.requests.HTTPError(str(self.status_code))
+    codes = iter([200, 429, 429])
+    monkeypatch.setattr(news.requests, "get", lambda url, **k: calls.append(url) or R(next(codes)))
+    items, errors = news.fetch(["a", "b", "c", "d"], [])
+    assert len(calls) == 3                                                # c en d niet meer geprobeerd
+    assert errors == ["Google News vraagt om rustiger aan te doen (429): 3 zoekopdrachten overgeslagen, "
+                      "volgende ronde weer"]
+
+
+def test_at_most_two_searches_per_topic(conn, monkeypatch):
+    now = db.iso(db.now())
+    conn.execute("INSERT INTO sources(platform, kind, value, status, origin, added_at) "
+                 "VALUES ('tiktok', 'zoekterm', 'dutch tompouce', 'actief', 'ontdekt', ?)", (now,))
+    conn.commit()
+    found = [{"platform": "tiktok", "kind": "zoekterm", "value": v, "score": 20, "reason": "x"}
+             for v in ("tompouce hazelnoot", "hazelnut tompouce", "biggest tompouce", "pistache kroket")]
+    monkeypatch.setattr(discovery, "candidates", lambda conn, **k: found)
+    added = [a["value"] for a in discovery.run(conn, dict(config.DEFAULTS))]
+    assert added == ["tompouce hazelnoot", "pistache kroket"]
