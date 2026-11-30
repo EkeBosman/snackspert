@@ -392,31 +392,40 @@ def step_reconcile_apify(run: Run, settings: dict) -> None:
     _reconcile_account(run)
 
 
+CORRECTION = "correctie volgens je Apify-account"
+
+
 def _reconcile_account(run: Run) -> None:
     """Vergelijk wat de tool telde met wat Apify zelf rekende, sinds de vorige ronde.
 
     Sommige actors rekenen extra (startkosten, filters, proxy) of melden hun kosten
     niet: dan klopt de eigen telling niet en loopt het budget ongemerkt uit.
     """
+    # Draait de supermarktronde op de achtergrond, dan rekent Apify al voor runs die de tool
+    # nog niet heeft geteld: dan nu niet vergelijken (anders telt het straks dubbel).
+    if _shop_lock.locked():
+        return
     acct = apify.account_usage()
     if not acct:
         return
     with db.session() as conn:
         last = db.get_state(conn, "apify_usage_mark")
-        # Het meetpunt is het laatste kostenregelnummer: exacter dan een tijdstip per seconde.
+        db.set_state(conn, "apify_account", {**acct, "checked": db.iso(db.now())})
+        diff = 0.0
+        if (last and "spend_id" in last and last.get("cycle_end") == acct.get("cycle_end")
+                and acct["used_usd"] >= last["used"]):
+            actual = acct["used_usd"] - last["used"]
+            # Eerdere correcties tellen niet mee als 'wat de tool telde'.
+            counted = conn.execute("SELECT COALESCE(SUM(usd), 0) FROM spend WHERE kind = 'apify' AND id > ? "
+                                   "AND detail != ?", (last["spend_id"], CORRECTION)).fetchone()[0]
+            diff = round(actual - counted, 2)
+            if abs(diff) >= 0.05:
+                budget.record(conn, "apify", diff, None, CORRECTION, correction=True)
+        # Het meetpunt pas NA de correctie zetten: anders telt de correctie de volgende keer
+        # als uitgave mee en zet de tool hem terug (zo ging het: -$4,18 en daarna +$4,67).
         mark_id = conn.execute("SELECT COALESCE(MAX(id), 0) FROM spend").fetchone()[0]
         db.set_state(conn, "apify_usage_mark", {"used": acct["used_usd"], "cycle_end": acct.get("cycle_end"),
                                                 "spend_id": mark_id, "at": db.iso(db.now())})
-        db.set_state(conn, "apify_account", {**acct, "checked": db.iso(db.now())})
-        if (not last or "spend_id" not in last or last.get("cycle_end") != acct.get("cycle_end")
-                or acct["used_usd"] < last["used"]):
-            return  # eerste keer of nieuwe Apify-periode: alleen het meetpunt bewaren
-        actual = acct["used_usd"] - last["used"]
-        counted = conn.execute("SELECT COALESCE(SUM(usd), 0) FROM spend WHERE kind = 'apify' AND id > ?",
-                               (last["spend_id"],)).fetchone()[0]
-        diff = round(actual - counted, 2)
-        if abs(diff) >= 0.05:
-            budget.record(conn, "apify", diff, None, "correctie volgens je Apify-account", correction=True)
     if abs(diff) >= 0.05:
         run.note(f"Kosten rechtgezet volgens je Apify-account: {'+' if diff > 0 else ''}${diff:.2f} "
                  f"(Apify rekende ${actual:.2f}, de tool telde ${counted:.2f})")

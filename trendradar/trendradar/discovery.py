@@ -11,6 +11,7 @@ Handmatig toegevoegde bronnen worden nooit automatisch gepauzeerd.
 from __future__ import annotations
 
 import json
+import re
 from collections import defaultdict
 from datetime import timedelta
 
@@ -274,6 +275,14 @@ def prune_list_sources(conn) -> list[str]:
     return moved
 
 
+MAX_SEARCHES_PER_TOPIC = 2
+
+
+def _topic_words(query: str) -> set[str]:
+    """De woorden die een zoekopdracht over een onderwerp laten gaan ('tompouce' in 'luxe tompouce')."""
+    return {w for w in re.findall(r"[a-zà-ÿ]{5,}", query.lower()) if w not in lexicon.STOPWORDS}
+
+
 def run(conn, settings: dict, demo: bool = False) -> list[dict]:
     """Voegt ontdekte bronnen toe. Geeft de toegevoegde terug."""
     prune_bad_hashtags(conn)
@@ -291,7 +300,19 @@ def run(conn, settings: dict, demo: bool = False) -> list[dict]:
         "SELECT id, platform, kind, value FROM sources WHERE status = 'kandidaat'")}
     added = []
     now = db.iso(db.now())
+    # Hooguit twee zoekopdrachten per onderwerp: niet 'dutch tompouce', 'tompouce hazelnoot',
+    # 'hazelnut tompouce', 'biggest tompouce' én 'luxe tompouce' (vijf keer betalen voor één hype).
+    search_words: dict[str, int] = {}
+    for r in conn.execute("SELECT value FROM sources WHERE kind = 'zoekterm' AND status IN ('actief', 'kandidaat')"):
+        for w in _topic_words(r["value"]):
+            search_words[w] = search_words.get(w, 0) + 1
     for c in found:
+        if c["kind"] == "zoekterm":
+            words = _topic_words(c["value"])
+            if any(search_words.get(w, 0) >= MAX_SEARCHES_PER_TOPIC for w in words):
+                continue
+            for w in words:
+                search_words[w] = search_words.get(w, 0) + 1
         activate = auto and len([a for a in added if a["status"] == "actief"]) < cap \
             and active.get(c["platform"], 0) < max_active
         status = "actief" if activate else "kandidaat"
