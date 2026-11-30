@@ -638,12 +638,16 @@ def step_supermarkets(run: Run, settings: dict, force: bool = False) -> None:
 
 
 def _store_products(conn, store: str, products: list[dict], now: str, source: str,
-                    partial: bool = False) -> tuple[dict, str]:
+                    partial: bool = False, label_only: bool = False) -> tuple[dict, str]:
     """Vergelijk het assortiment van één winkel met wat we kennen. Geeft (status, samenvatting).
 
     De eerste keer per bron en winkel is de nulmeting: dan is niets nieuw. Een product met
     dezelfde naam en verpakking als een bekend product (ander artikelnummer, of uit een
     andere bron) telt ook niet als nieuw.
+
+    label_only: de winkel zegt zelf wat nieuw is (AH-label 'nieuw'). Dan telt alleen dat:
+    zoekresultaten vergelijken gaf bij AH 452 'nieuwe' producten die alleen eerder buiten
+    de zoekresultaten vielen.
     """
     if not products:
         return {"ok": False, "melding": "geen assortiment beschikbaar", "t": now}, ""
@@ -666,8 +670,8 @@ def _store_products(conn, store: str, products: list[dict], now: str, source: st
         again = _product_key(p["name"], p["size"]) in known_names
         relisted += again
         # Bij de nulmeting is niets nieuw, dus beoordelen is niet nodig (scheelt een minuut).
-        relevant = baseline_done and not again and is_snack_product(p["name"])
-        is_new = int(baseline_done and not again)
+        relevant = baseline_done and not again and not label_only and is_snack_product(p["name"])
+        is_new = int(baseline_done and not again and not label_only)
         new_relevant += is_new and relevant
         rows.append((p["id"], p["store"], p["name"], p["size"], p["price"], p["url"],
                      now, now, is_new, int(relevant)))
@@ -684,6 +688,12 @@ def _store_products(conn, store: str, products: list[dict], now: str, source: st
                      (now, int(is_snack_product(p["name"])), p["id"]))
     db.set_state(conn, f"nulmeting_{source}_{store}", True)
     what = "snackproducten bekeken" if partial else "producten"
+    if label_only:
+        n_label = len(store_new)
+        rel = sum(1 for p in store_new if is_snack_product(p["name"]))
+        return ({"ok": True, "t": now, "producten": len(products), "bron": source, "nulmeting_klaar": True,
+                 "melding": f"{len(products)} producten bekeken, {n_label} met het label 'nieuw' van de winkel "
+                            f"({rel} snack-relevant)"}, f"{store} {n_label} ({rel})")
     if not baseline_done:
         step = f" {rounds + 1} van {LEARN_ROUNDS}" if partial else ""
         return ({"ok": True, "t": now, "producten": len(products), "bron": source,
@@ -936,7 +946,7 @@ def _shop_from_sources(run: Run, settings: dict, store: str, code: str, terms: l
             if not products:
                 continue
             st, line = _store_products(conn, store, products, now, "volledig" if ok and src["volledig"] else "apify",
-                                       partial=not (ok and src["volledig"]))
+                                       partial=not (ok and src["volledig"]), label_only=bool(src.get("per_woord")))
             st["scraper"] = src["actor"]
             st["volledig"] = bool(ok and src["volledig"])
             status = db.get_state(conn, "supermarkt_status", {}) or {}

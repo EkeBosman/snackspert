@@ -366,6 +366,12 @@ def init() -> None:
             conn.execute(f"UPDATE products SET is_new = 0 WHERE store IN ({','.join('?' * len(stores))}) "
                          "AND first_seen >= '2026-10-26T00:00:00Z'", stores)
             set_state(conn, "supermarkt_v3", True)
+        # De AH-zoekscraper (30 nov) markeerde 452 producten als nieuw die alleen eerder buiten de
+        # zoekresultaten vielen. Alleen wat AH zelf 'nieuw' noemt, blijft nieuw.
+        if not get_state(conn, "supermarkt_v4", False):
+            conn.execute("UPDATE products SET is_new = 0 WHERE store = 'Albert Heijn' AND is_new = 1 "
+                         "AND COALESCE(store_new, 0) = 0 AND first_seen >= '2026-11-26T00:00:00Z'")
+            set_state(conn, "supermarkt_v4", True)
         if not get_state(conn, "tip_status_nieuw", False):
             for table in ("spots", "routes"):
                 conn.execute(f"UPDATE {table} SET status = 'nieuw' WHERE status = 'te proberen'")
