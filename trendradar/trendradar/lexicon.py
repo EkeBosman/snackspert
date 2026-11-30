@@ -169,9 +169,8 @@ DUTCH_WORDS = {
     "hebben", "heb", "hebt", "heeft", "word", "wordt", "kun", "kunnen", "omdat",
     "alleen", "allemaal", "toch", "even", "lekkere", "lekkerste", "goed", "goede",
     "dit", "onze", "ons", "tijdens", "vrienden", "iets", "iedere", "ieder", "elke", "alle",
-    "zit", "zitten", "vol", "wordt", "worden", "daar", "maar", "omdat", "zodat", "waarom",
-    "bestellen", "bestel", "openingstijden", "geopend", "vanaf", "tot", "uur", "ook",
-    "proef", "probeer", "heerlijk", "heerlijke", "smaakt", "snel", "weekend", "vanavond",
+    "zit", "zitten", "vol", "worden", "daar", "zodat", "waarom",
+    "bestellen", "bestel", "openingstijden", "geopend", "vanaf", "tot", "uur", "proef", "probeer", "heerlijk", "heerlijke", "smaakt", "snel", "weekend", "vanavond",
 }
 
 # Woorden in productnamen die geen eten voor mensen zijn ("hondenbrokken met kip").
@@ -322,11 +321,11 @@ STOPWORDS = DUTCH_WORDS | {
     "a", "an", "the", "and", "or", "of", "to", "in", "on", "for", "with", "at",
     "this", "that", "it", "is", "are", "was", "be", "you", "your", "my", "we",
     "our", "so", "too", "very", "just", "all", "from", "by", "as", "if", "me",
-    "er", "om", "te", "als", "aan", "dan", "uit", "door", "over", "of", "hun",
-    "ze", "zij", "hij", "haar", "hem", "ons", "onze", "we", "wie", "hoe",
+    "er", "om", "te", "als", "aan", "dan", "uit", "door", "over", "hun",
+    "ze", "zij", "hij", "haar", "hem", "ons", "onze", "wie", "hoe",
     "waarom", "wanneer", "meer", "minder", "mee", "tot", "na", "al", "nou",
     "ja", "nee", "jaa", "haha", "hahaha", "xd", "lol", "omg", "wow", "dus",
-    "want", "had", "was", "waren", "werd", "zou", "zal", "wil", "willen",
+    "want", "had", "waren", "werd", "zou", "zal", "wil", "willen",
     "kom", "komt", "komen", "doe", "doet", "doen", "zie", "ziet", "zien",
     "link", "bio", "volg", "volgen", "tag", "check", "klik", "dm", "story",
     "post", "video", "deel", "delen", "insta", "account", "nr", "euro", "€",
@@ -456,8 +455,8 @@ COMMON_COMPOUNDS = {"hamburger", "cheeseburger", "kipburger", "smashburger", "ch
                     "saucijzenrol", "macaronihapje", "hamerburger", "frikandellen", "bami", "speklap",
                     "wereldburgers", "kibbeling"}
 NOT_A_NAME = {"bal", "met", "mexicano", "frikandel", "kroket", "kaas", "warm", "gezond", "gezonde", "ei", "hete",
-              "grof", "porky", "de", "van", "met", "pastrami", "braaiworst", "spareribs", "bakkeljauw",
-              "kaasfondue", "frikandel", "kip", "shoarma", "döner", "doner", "bal", "gezond", "zalm", "tonijn"}
+              "grof", "porky", "de", "van", "pastrami", "braaiworst", "spareribs", "bakkeljauw",
+              "kaasfondue", "kip", "shoarma", "döner", "doner", "zalm", "tonijn"}
 # Ingrediënten en bijvoeglijke woorden: 'rundvleeskroket' en 'truffelburger' zijn een variant
 # op een bekende snack, geen eigen creatie met een eigen naam.
 INGREDIENT_WORDS = {

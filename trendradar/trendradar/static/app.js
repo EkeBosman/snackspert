@@ -388,7 +388,7 @@
     $("#store-status").innerHTML = st.length ? st.map(([store, s]) =>
       `<span class="chip static"><span class="badge ${s.ok ? "ok" : s.stil ? "warn" : "bad"}">${s.ok ? "✓ werkt" : s.stil ? "⚠ staat stil" : "✗ storing"}</span>${esc(store)}${s.volledig ? " 📦" : s.bron === "apify" ? " 🔎" : ""}: ${esc(s.melding)} · ${ago(s.t)}</span>`).join("")
       + `<span class="chip static">📦 = hele assortiment (elk nieuw product valt op) · 🔎 = zoekt op woorden (mist producten zonder zo'n woord)</span>`
-      : `<span class="chip static">Het assortiment van AH, Jumbo, Lidl, Plus en andere winkels wordt twee keer per dag vergeleken (eerste keer bij de eerstvolgende ronde).</span>`;
+      : `<span class="chip static">Plus, Dirk en Aldi worden elke dag helemaal vergeleken (gratis). AH, Jumbo, Lidl en Vomar op de vaste supermarkttijden uit Budget &amp; instellingen (standaard maandag 07:00 en donderdag 17:00).</span>`;
     $("#list-tests").innerHTML = testIdeas(d.test_ideas,
       "Nog geen kandidaten. Zodra er nieuwe snackproducten in het schap komen, zet de tool de beste hier.");
     const CONF = { winkel: "🏪 winkel", social: "📱 social", nieuws: "📰 nieuws" };

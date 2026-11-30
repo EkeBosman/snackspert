@@ -331,18 +331,27 @@ Een run die al gestart is, wordt nooit opnieuw gestart: dat zou dubbel kosten.
 
 De tool legt drie bronnen naast elkaar: het **assortiment** van de supermarkten, **social posts** en **nieuws**.
 
-**Assortiment.** Dat komt van [checkjebon](https://github.com/supermarkt/checkjebon). Dat open project (MIT-licentie, de data mag hergebruikt worden) verzamelt elke dag het online assortiment van Albert Heijn, Jumbo, Lidl, Plus, Dirk, Hoogvliet, DekaMarkt, Spar, Vomar en Poiesz. Samen zijn dat ruim 100.000 producten. De tool vergelijkt dat twee keer per dag:
+**Assortiment.** Per winkel de beste bron die er is:
+
+| Winkels | Bron | Hoe vaak | Kosten |
+|---|---|---|---|
+| Plus, Dirk, Aldi | de openbare productlijst (sitemap) van de winkel: het **hele** assortiment, ook producten zonder snackwoord in de naam | elke dag | gratis |
+| Albert Heijn | zoeken per woord (41 snackwoorden) via Apify, met AH's eigen label **nieuw** | vaste supermarkttijden | ± $2,70 per keer |
+| Jumbo, Lidl, Vomar | zoeken op woorden via Apify | vaste supermarkttijden | ± $1,30 per keer |
+| Spar, Poiesz, Hoogvliet, DekaMarkt | [checkjebon](https://github.com/supermarkt/checkjebon), een open project dat elke dag het online assortiment verzamelt | elke ronde | gratis |
+
+De vaste supermarkttijden stel je in bij **Budget & instellingen** (standaard maandag 07:00 en donderdag 17:00). Staat de tool op dat moment uit, dan doet hij het bij de eerstvolgende start. Is het maandbudget op, dan slaat hij dat tijdstip over. Met **Supermarkten nu controleren** start je een ronde meteen; **Test** bij een winkel laat zien of die bron het nog doet.
 
 - **Nulmeting.** De eerste keer legt de tool alleen vast wat elke winkel verkoopt.
 - **Nieuw.** Alles wat daarna voor het eerst opduikt, is nieuw. Een product dat even uitverkocht was en terugkomt, telt niet opnieuw. Zet een winkel een bestaand product opnieuw online onder een ander artikelnummer (Spar doet dat), dan herkent de tool het aan naam en verpakking. Het telt dan niet als nieuw.
 - **Alleen snacks.** Standaard zie je alleen nieuwe producten die over snacks, streetfood, snoep of drinken gaan. Een vinkje toont ook de rest. Dierenvoer en schoonmaakmiddelen worden altijd overgeslagen.
-- **Zuinig.** Is het bestand niet veranderd, dan downloadt de tool de 10 MB niet opnieuw.
+- **Zuinig.** Is het checkjebon-bestand niet veranderd, dan downloadt de tool de 10 MB niet opnieuw.
 
 **Social.** Ook zonder AI herkent de tool productnamen in zinnen als *"Nieuw bij AH: Paprika Chips Limoen"* of *"Gespot bij Jumbo: Bitterbal Chips"*. Met een AI-sleutel herkent Claude productnamen in de hele post. Varianten van dezelfde naam worden samengevoegd, en per product telt de tool hoeveel verschillende makers het noemen.
 
 **Bevestigd door.** Bij elk nieuw product in het schap staat of makers en nieuws het ook oppikken (🏪 winkel, 📱 social, 📰 nieuws).
 
-**⚡ Vroege signalen.** Makers posten over een nieuw product dat (nog) niet in de winkeldata staat. Hier ben je eerder dan de supermarkt-app. Bij winkels waarvan we geen assortiment hebben (zoals Aldi) staat dat erbij, want daar zegt "niet in winkeldata" niets.
+**⚡ Vroege signalen.** Makers posten over een nieuw product dat (nog) niet in de winkeldata staat. Hier ben je eerder dan de supermarkt-app. Bij een winkel waarvan we geen assortiment hebben, staat dat erbij, want daar zegt "niet in winkeldata" niets.
 
 Nieuws over nieuwe producten komt via Google News. Onder Instellingen kun je eigen RSS-feeds toevoegen, bijvoorbeeld van vakbladen.
 

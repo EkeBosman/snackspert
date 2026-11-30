@@ -187,14 +187,21 @@ RETRY_WAIT_S = 20
 
 
 def _get(url: str, **kw):
-    """GET met nieuwe pogingen bij een netwerkfout: opvragen kost niets extra."""
+    """GET met nieuwe pogingen bij een netwerkfout of storing bij Apify: opvragen kost niets extra.
+
+    Zonder die pogingen zou één haperend antwoord (502/503) tijdens het wachten een betaalde
+    run laten afbreken, terwijl hij bij Apify gewoon doorloopt.
+    """
     for attempt in range(3):
         try:
-            return requests.get(url, **kw)
+            r = requests.get(url, **kw)
         except (requests.ConnectionError, requests.Timeout):
             if attempt == 2:
                 raise
-            time.sleep(RETRY_WAIT_S)
+        else:
+            if (r.status_code < 500 and r.status_code != 429) or attempt == 2:
+                return r
+        time.sleep(RETRY_WAIT_S)
 
 
 def _never_sent(exc: Exception) -> bool:
@@ -256,7 +263,14 @@ def run_actor(platform: str, kind: str, values: list[str], per_value: int,
         # zodat één verkeerde veldnaam niet de hele ronde kost.
         log.warning("%s weigerde de invoer, opnieuw zonder extra velden: %s", actor, resp.text[:200])
         body = {k: v for k, v in body.items() if k not in OPTIONAL_KEYS}
-        resp = _start(f"{API}/acts/{actor}/runs", params=params, headers=headers, json=body, timeout=90)
+        started = time.time()
+        try:
+            resp = _start(f"{API}/acts/{actor}/runs", params=params, headers=headers, json=body, timeout=90)
+        except requests.Timeout:
+            run = _recent_run(actor, headers, started)
+            if not run:
+                raise
+            return _finish_or_fail(actor, run, headers, max_items, price_per_1000, timeout_s, max_usd, progress)
     if resp.status_code >= 400:
         if _is_limit_error(resp.status_code, resp.text):
             raise ApifyLimitError(f"{actor}: {resp.status_code} {resp.text[:300]}")
@@ -433,7 +447,6 @@ def sample_actor(actor: str, body: dict, n: int = 5, wait_s: int = 150, max_usd:
     time.sleep(3)
     info = run_info(run["id"]) or {}
     return items, info.get("usage_usd", 0.0), status
-
 
 
 # --- omzetten naar één postformaat -----------------------------------------

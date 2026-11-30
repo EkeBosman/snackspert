@@ -799,6 +799,8 @@ def shop_due(conn, settings: dict, now: datetime | None = None) -> bool:
     if not last:
         return slot is not None
     return slot is not None and db.parse_iso(last) < slot
+
+
 _shop_lock = threading.Lock()
 
 
@@ -826,20 +828,23 @@ def start_supermarkets_apify(settings: dict, force: bool = False) -> bool:
 def step_supermarkets_apify(run: Run, settings: dict, force: bool = False) -> None:
     """Winkels waarvan de gratis bron stilstaat (AH, Jumbo, Lidl, ...): zelf zoeken via Apify.
 
-    Per winkel één run met snackzoekwoorden; de eerste keer is de nulmeting. De scraper
-    bladert per zoekwoord door de webwinkel en dat is traag (bij Lidl een paar minuten per
-    woord), dus: weinig woorden, een klein aantal per woord, en het draait op de achtergrond
-    (zie start_supermarkets_apify). Standaard één keer per week, ± 3,50 dollar.
+    Winkels met een werkende gratis productlijst (Plus, Dirk, Aldi) slaat hij over. AH zoekt per
+    woord en gebruikt AH's eigen label 'nieuw'; Jumbo, Lidl en Vomar zoeken op snackwoorden. Het
+    draait op de achtergrond (zie start_supermarkets_apify) op de vaste tijden (± $4 per keer).
     """
     stores = apify_stores(settings)
     terms = [t.strip() for t in settings.get("supermarkt_zoektermen") or [] if t.strip()]
-    if not stores or not terms:
-        return
     with db.session() as conn:
         if not force and not shop_due(conn, settings):
             return
-        if budget.plan(conn, settings)["left_usd"] <= 0:
-            run.note("Supermarkten via Apify overgeslagen: het maandbudget is op", "info")
+        skip = None if stores else "geen winkels ingesteld"
+        if not skip and budget.plan(conn, settings)["left_usd"] <= 0:
+            skip = "het maandbudget is op"
+        if skip:
+            # Dit vaste tijdstip als afgehandeld markeren: anders start de planner elke minuut
+            # opnieuw een (lege) supermarktronde zolang het budget op is.
+            db.set_state(conn, "supermarkt_apify_laatst", db.iso(db.now()))
+            run.note(f"Supermarkten via Apify overgeslagen: {skip}", "info")
             return
     # 'maxResults' is het totaal voor alle zoekwoorden samen (± 12 per woord).
     per_term = max(1, int(settings.get("supermarkt_per_zoekwoord", 12) or 12))
@@ -1030,8 +1035,13 @@ def step_discovery(run: Run, settings: dict, demo: bool = False) -> None:
         added = discovery.run(conn, settings, demo=demo)
     if added:
         act = [a for a in added if a["status"] == "actief"]
-        names = ", ".join({"hashtag": "#", "account": "@"}.get(a["kind"], "zoekterm ") + a["value"]
-                          for a in act[:6])
+        # Dezelfde hashtag op Instagram én TikTok één keer noemen, met beide platforms erbij.
+        per: dict[str, list[str]] = {}
+        for a in act:
+            name = {"hashtag": "#", "account": "@"}.get(a["kind"], "zoekterm ") + a["value"]
+            per.setdefault(name, []).append({"instagram": "IG", "tiktok": "TT", "facebook": "FB"}
+                                            .get(a.get("platform"), a.get("platform") or ""))
+        names = ", ".join(f"{n} ({'+'.join(p)})" for n, p in list(per.items())[:6])
         run.note(f"Ontdekt: {len(added)} nieuwe bronnen, {len(act)} direct actief"
                  + (f" ({names})" if names else ""))
 
