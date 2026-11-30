@@ -2178,3 +2178,22 @@ def test_at_most_two_searches_per_topic(conn, monkeypatch):
     monkeypatch.setattr(discovery, "candidates", lambda conn, **k: found)
     added = [a["value"] for a in discovery.run(conn, dict(config.DEFAULTS))]
     assert added == ["tompouce hazelnoot", "pistache kroket"]
+
+
+def test_ah_search_counts_only_ah_label_even_after_learning(conn, monkeypatch):
+    """Na het inleren gaf de AH-zoekscraper 452 'nieuwe' producten: alleen AH's eigen label telt."""
+    from trendradar import collector
+
+    ap = _apify_offline(monkeypatch)
+    db.set_state(conn, "inleren_apify_Albert Heijn", 5)                  # al lang ingeleerd (oude scraper)
+    conn.commit()
+    items = [{"title": f"AH Product {i}", "webshopId": 1000 + i, "rawData": {"propertyIcons": []}} for i in range(30)]
+    items.append({"title": "AH Loaded kipcorn", "webshopId": 2000, "rawData": {"propertyIcons": ["nieuw"]}})
+    monkeypatch.setattr(ap, "run_actor", lambda *a, **k: (items, 0.1))
+    settings = {**config.DEFAULTS, "supermarkt_apify_winkels": ["ah"], "supermarkt_ah_zoekwoorden": ["kip"]}
+    run = collector.Run("t")
+    collector.step_supermarkets_apify(run, settings, force=True)
+    new = [r["name"] for r in conn.execute("SELECT name FROM products WHERE is_new = 1")]
+    assert new == ["AH Loaded kipcorn"]
+    assert "Albert Heijn 1 (1)" in run.lines[-1]["tekst"]
+    assert "label 'nieuw'" in db.get_state(conn, "supermarkt_status")["Albert Heijn"]["melding"]
