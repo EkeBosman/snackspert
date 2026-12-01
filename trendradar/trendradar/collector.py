@@ -972,6 +972,7 @@ def _shop_from_sources(run: Run, settings: dict, store: str, code: str, terms: l
                                        label_only=bool(src.get("per_woord") or src.get("nieuw_label")))
             st["scraper"] = src["actor"]
             st["volledig"] = bool(ok and src["volledig"])
+            st["label"] = bool(src.get("nieuw_label"))
             status = db.get_state(conn, "supermarkt_status", {}) or {}
             status[store] = st
             db.set_state(conn, "supermarkt_status", status)

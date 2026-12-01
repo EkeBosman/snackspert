@@ -6,7 +6,8 @@ lijst te vergelijken met de vorige keer valt elk nieuw product op, ook als het g
 snackwoord in de naam heeft. Gratis, compleet en precies waarvoor zo'n lijst bedoeld is.
 
 Niet elke winkel heeft er een met eten: Lidl's lijst is alleen de webshop (kleding,
-gereedschap), Jumbo en Vomar publiceren geen productlijst. Die blijven via Apify gaan.
+gereedschap), Jumbo en Vomar publiceren geen productlijst en AH blokkeert de zijne (403).
+Die blijven via Apify gaan.
 """
 from __future__ import annotations
 
@@ -19,8 +20,6 @@ USER_AGENT = "SnackspertTrendradar/1.0 (leest openbare productsitemaps)"
 
 # Per winkel: waar de productlijst staat en hoe een productlink eruitziet.
 SITEMAPS = {
-    "ah": {"url": "https://www.ah.nl/sitemaps/entities/products/detail.xml",
-           "pattern": r"/producten/product/(?P<id>wi\d+)/(?P<slug>[^/?#<]+)"},
     "plus": {"url": "https://www.plus.nl/ECP_Sitemap_Engine/rest/Sitemap/product",
              "pattern": r"/product/(?P<slug>[^/?#<]+?)-(?P<id>\d+)$"},
     "dirk": {"url": "https://www.dirk.nl/products-sitemap.xml",

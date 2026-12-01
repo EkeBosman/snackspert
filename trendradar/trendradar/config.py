@@ -79,7 +79,7 @@ DEFAULTS: dict = {
     "prijs_supermarkt_per_1000": 5.00,
     "supermarkt_max_usd_volledig": 2.0,
     # Gratis: de openbare productlijsten (sitemaps) van deze winkels, dagelijks vergeleken.
-    "supermarkt_sitemap_winkels": ["ah", "plus", "dirk", "aldi"],
+    "supermarkt_sitemap_winkels": ["plus", "dirk", "aldi"],
     "supermarkt_sitemap_uren": 24,
     # AH: de scraper die AH's eigen 'nieuw'-label meegeeft. Eerst in één run alles met dat label
     # (± $1 per keer); lukt dat niet, dan per zoekwoord (± $2,70 per keer).

@@ -391,6 +391,7 @@ def api_supermarket_test():
                                           "velden": sorted({k for i in items for k in i})[:30]})
                     continue
                 test["result"] = {"scraper": src["actor"], "volledig": src["volledig"], "gelezen": len(parsed),
+                                  "label": bool(src.get("nieuw_label")),
                                   "kosten_usd": round(cost, 3), "velden": sorted({k for i in items for k in i})[:30],
                                   "voorbeelden": [{"naam": p["name"], "prijs": p["price"], "url": p["url"]}
                                                   for p in parsed[:5]]}
