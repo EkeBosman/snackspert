@@ -828,9 +828,10 @@ def start_supermarkets_apify(settings: dict, force: bool = False) -> bool:
 def step_supermarkets_apify(run: Run, settings: dict, force: bool = False) -> None:
     """Winkels waarvan de gratis bron stilstaat (AH, Jumbo, Lidl, ...): zelf zoeken via Apify.
 
-    Winkels met een werkende gratis productlijst (Plus, Dirk, Aldi) slaat hij over. AH zoekt per
-    woord en gebruikt AH's eigen label 'nieuw'; Jumbo, Lidl en Vomar zoeken op snackwoorden. Het
-    draait op de achtergrond (zie start_supermarkets_apify) op de vaste tijden (± $4 per keer).
+    Winkels met een werkende gratis productlijst (Plus, Dirk, Aldi) slaat hij over. AH haalt in één
+    run alles met AH's eigen label 'nieuw' (reserve: per zoekwoord); Jumbo, Lidl en Vomar zoeken op
+    snackwoorden. Het draait op de achtergrond (zie start_supermarkets_apify) op de vaste tijden
+    (± $2,50 per keer).
     """
     stores = apify_stores(settings)
     terms = [t.strip() for t in settings.get("supermarkt_zoektermen") or [] if t.strip()]
@@ -869,6 +870,20 @@ def step_supermarkets_apify(run: Run, settings: dict, force: bool = False) -> No
 
 FULL_TIMEOUT_S = 100 * 60
 SOURCE_RETRY_DAYS = 7
+
+
+def _ah_new_label(actor: str, settings: dict) -> tuple[list[dict], float]:
+    """AH: in één run alle producten die AH zelf 'nieuw' noemt (meestal een paar honderd)."""
+    cap = max(50, int(settings.get("supermarkt_ah_nieuw_max", 1000) or 1000))
+    items, cost = apify.run_actor("actor", actor, [], 0, cap * 0.004 * 1.1 + 0.05, timeout_s=1200,
+                                  extra_input={"newOnly": True, "maxItems": cap, "includeRawData": True,
+                                               "maxRunSecs": 900},
+                                  max_items=cap)
+    for it in items:
+        # Alles uit deze run heeft het label; mocht het ruwe AH-veld ontbreken, dan toch als nieuw tellen.
+        if not (it.get("rawData") or {}).get("propertyIcons"):
+            it.setdefault("propertyIcons", ["nieuw"])
+    return items, cost
 
 
 def _search_per_word(run: Run, actor: str, settings: dict) -> tuple[list[dict], float]:
@@ -918,6 +933,8 @@ def _shop_from_sources(run: Run, settings: dict, store: str, code: str, terms: l
                 cap = float(settings.get("supermarkt_max_usd_volledig", 2.0) or 2.0)
                 items, cost = apify.run_actor("actor", src["actor"], [], 0, cap, timeout_s=FULL_TIMEOUT_S,
                                               extra_input=src.get("input") or {}, max_items=80000)
+            elif src.get("nieuw_label"):
+                items, cost = _ah_new_label(src["actor"], settings)
             elif src.get("per_woord"):
                 items, cost = _search_per_word(run, src["actor"], settings)
             else:
@@ -951,7 +968,8 @@ def _shop_from_sources(run: Run, settings: dict, store: str, code: str, terms: l
             if not products:
                 continue
             st, line = _store_products(conn, store, products, now, "volledig" if ok and src["volledig"] else "apify",
-                                       partial=not (ok and src["volledig"]), label_only=bool(src.get("per_woord")))
+                                       partial=not (ok and src["volledig"]),
+                                       label_only=bool(src.get("per_woord") or src.get("nieuw_label")))
             st["scraper"] = src["actor"]
             st["volledig"] = bool(ok and src["volledig"])
             status = db.get_state(conn, "supermarkt_status", {}) or {}

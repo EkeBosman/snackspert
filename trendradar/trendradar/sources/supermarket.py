@@ -58,8 +58,10 @@ KEYWORD_ACTOR = "harvestedge~dutch-supermarkets-all-11"
 MIN_FULL = 500   # een volledig assortiment met minder producten is mislukt
 
 
-# AH: een zoekscraper die AH's eigen kenmerken meegeeft, waaronder 'nieuw' (zo markeert AH zelf
-# nieuwe producten, wekenlang). Eén run per zoekwoord; ± $0,004 per product.
+# AH: een scraper die AH's eigen kenmerken meegeeft, waaronder 'nieuw' (zo markeert AH zelf
+# nieuwe producten, wekenlang). ± $0,004 per product. Bij voorkeur in één run alleen de producten
+# met dat label ('newOnly', ± 250 stuks, ook zonder snackwoord in de naam); lukt dat niet, dan
+# als reserve één run per zoekwoord.
 AH_SEARCH_ACTOR = "incognito_mode~albert-heijn-product-scraper"
 
 
@@ -67,8 +69,11 @@ def sources(code: str, settings: dict) -> list[dict]:
     """De volledige scrapers voor deze winkel (eigen instelling gaat voor), dan zoeken op woorden."""
     own = (settings.get("supermarkt_bronnen") or {}).get(code)
     full = [{**s, "volledig": True} for s in (own if isinstance(own, list) else FULL_SOURCES.get(code, []))]
-    extra = [{"actor": AH_SEARCH_ACTOR, "volledig": False, "per_woord": True}] \
-        if code == "ah" and settings.get("supermarkt_ah_zoekscraper", True) else []
+    extra = []
+    if code == "ah" and settings.get("supermarkt_ah_zoekscraper", True):
+        if settings.get("supermarkt_ah_nieuw_label", True):
+            extra.append({"actor": AH_SEARCH_ACTOR, "volledig": False, "nieuw_label": True})
+        extra.append({"actor": AH_SEARCH_ACTOR, "volledig": False, "per_woord": True})
     return full + extra + [{"actor": KEYWORD_ACTOR, "volledig": False}]
 
 
