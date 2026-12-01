@@ -2059,7 +2059,7 @@ def test_shop_test_runs_in_background(conn, monkeypatch):
     assert client.post("/api/supermarkt/test", json={"winkel": "ah"}).get_json() == {"started": True}
     r = wait()                                                                  # hele assortiment mislukt: zoekwoorden
     assert r["result"]["scraper"] == "harvestedge~dutch-supermarkets-all-11" and not r["result"]["volledig"]
-    assert "offline" in r["tried"][0]["fout"] and "FAILED" in r["tried"][1]["fout"]   # productlijst, dan scraper
+    assert len(r["tried"]) == 1 and "FAILED" in r["tried"][0]["fout"]   # geen AH-productlijst meer (403)
     client.post("/api/supermarkt/test", json={"winkel": "ah"})
     r = wait()
     assert r["result"]["volledig"] and r["result"]["nulmeting"] and r["result"]["gelezen"] == 600
@@ -2067,8 +2067,8 @@ def test_shop_test_runs_in_background(conn, monkeypatch):
     assert st["volledig"] and "nulmeting" in st["melding"]
 
 
-SITEMAP_AH = """<?xml version="1.0"?><urlset>
-<url><loc>https://www.ah.nl/producten/product/wi415202/ah-oven-kroket</loc></url>
+SITEMAP_PLUS = """<?xml version="1.0"?><urlset>
+<url><loc>https://www.plus.nl/product/plus-oven-kroket-415202</loc></url>
 {extra}
 </urlset>"""
 
@@ -2078,27 +2078,27 @@ def test_free_product_lists_find_every_new_product(conn, monkeypatch):
     from trendradar import collector
     from trendradar.sources import sitemaps
 
-    pages = {"base": "\n".join(f"<url><loc>https://www.ah.nl/producten/product/wi{500000 + i}/ah-product-{i}</loc></url>"
+    pages = {"base": "\n".join(f"<url><loc>https://www.plus.nl/product/plus-product-{i}-{500000 + i}</loc></url>"
                                for i in range(400))}
     extra = {"v": ""}
 
     def download(url):
-        assert url == sitemaps.SITEMAPS["ah"]["url"]
-        return SITEMAP_AH.replace("{extra}", pages["base"] + extra["v"])
+        assert url == sitemaps.SITEMAPS["plus"]["url"]
+        return SITEMAP_PLUS.replace("{extra}", pages["base"] + extra["v"])
     monkeypatch.setattr(sitemaps, "_download", download)
     ap = _apify_offline(monkeypatch)
     apify_calls = []
     monkeypatch.setattr(ap, "run_actor", lambda *a, **k: apify_calls.append(a) or ([], 0.0))
-    settings = {**config.DEFAULTS, "supermarkt_sitemap_winkels": ["ah"], "supermarkt_apify_winkels": ["ah"]}
+    settings = {**config.DEFAULTS, "supermarkt_sitemap_winkels": ["plus"], "supermarkt_apify_winkels": ["plus"]}
     collector.step_supermarkets_sitemaps(collector.Run("t"), settings, force=True)
-    st = db.get_state(conn, "supermarkt_status")["Albert Heijn"]
+    st = db.get_state(conn, "supermarkt_status")["Plus"]
     assert st["bron"] == "sitemap" and st["volledig"] and "nulmeting" in st["melding"] and st["producten"] == 401
-    extra["v"] = "<url><loc>https://www.ah.nl/producten/product/wi617410/kesbeke-vers-gesneden-gember-citroen</loc></url>"
+    extra["v"] = "<url><loc>https://www.plus.nl/product/kesbeke-vers-gesneden-gember-citroen-617410</loc></url>"
     collector.step_supermarkets_sitemaps(collector.Run("t"), settings)                # 24 uur nog niet om
     assert not conn.execute("SELECT 1 FROM products WHERE is_new = 1").fetchone()
     collector.step_supermarkets_sitemaps(collector.Run("t"), settings, force=True)
     new = conn.execute("SELECT id, name, url FROM products WHERE is_new = 1").fetchall()
-    assert [(r["id"], r["name"]) for r in new] == [("ah:wi617410", "Kesbeke vers gesneden gember citroen")]
+    assert [(r["id"], r["name"]) for r in new] == [("plus:617410", "Kesbeke vers gesneden gember citroen")]
     collector.step_supermarkets_apify(collector.Run("t"), settings, force=True)
     assert apify_calls == []                                                           # gratis lijst werkt: geen Apify
 
@@ -2273,7 +2273,8 @@ def test_ah_new_label_in_one_run_with_per_word_fallback(conn, monkeypatch):
     assert calls == ["nieuw"]                                             # geen dure zoekrondes meer
     new = {r["name"] for r in conn.execute("SELECT name FROM products WHERE is_new = 1")}
     assert new == {"True Dates Caramel popcorn", "Hak Curry madras"}
-    assert "label 'nieuw'" in db.get_state(conn, "supermarkt_status")["Albert Heijn"]["melding"]
+    st = db.get_state(conn, "supermarkt_status")["Albert Heijn"]
+    assert "label 'nieuw'" in st["melding"] and st["label"]
 
     # De 'nieuw'-run mislukt: dan alsnog per zoekwoord.
     calls.clear()

@@ -386,8 +386,8 @@
     if (!fresh()) return;
     const st = Object.entries(d.status || {});
     $("#store-status").innerHTML = st.length ? st.map(([store, s]) =>
-      `<span class="chip static"><span class="badge ${s.ok ? "ok" : s.stil ? "warn" : "bad"}">${s.ok ? "✓ werkt" : s.stil ? "⚠ staat stil" : "✗ storing"}</span>${esc(store)}${s.volledig ? " 📦" : s.bron === "apify" ? " 🔎" : ""}: ${esc(s.melding)} · ${ago(s.t)}</span>`).join("")
-      + `<span class="chip static">📦 = hele assortiment (elk nieuw product valt op) · 🔎 = zoekt op woorden (mist producten zonder zo'n woord)</span>`
+      `<span class="chip static"><span class="badge ${s.ok ? "ok" : s.stil ? "warn" : "bad"}">${s.ok ? "✓ werkt" : s.stil ? "⚠ staat stil" : "✗ storing"}</span>${esc(store)}${s.volledig ? " 📦" : s.label ? " 🏷️" : s.bron === "apify" ? " 🔎" : ""}: ${esc(s.melding)} · ${ago(s.t)}</span>`).join("")
+      + `<span class="chip static">📦 = hele assortiment (elk nieuw product valt op) · 🏷️ = alles wat de winkel zelf 'nieuw' noemt · 🔎 = zoekt op woorden (mist producten zonder zo'n woord)</span>`
       : `<span class="chip static">Plus, Dirk en Aldi worden elke dag helemaal vergeleken (gratis). AH, Jumbo, Lidl en Vomar op de vaste supermarkttijden uit Budget &amp; instellingen (standaard maandag 07:00 en donderdag 17:00).</span>`;
     $("#list-tests").innerHTML = testIdeas(d.test_ideas,
       "Nog geen kandidaten. Zodra er nieuwe snackproducten in het schap komen, zet de tool de beste hier.");
@@ -1501,7 +1501,7 @@
           }
           const x = r.result;
           out.innerHTML = x
-            ? `✓ ${esc(r.winkel)} werkt met <code>${esc(x.scraper)}</code> (${x.volledig ? "<b>hele assortiment</b>" : "zoekt op woorden"}): ${fmt(x.gelezen)} producten, $${x.kosten_usd}.`
+            ? `✓ ${esc(r.winkel)} werkt met <code>${esc(x.scraper)}</code> (${x.volledig ? "<b>hele assortiment</b>" : x.label ? "<b>alles met AH's eigen label 'nieuw'</b>" : "zoekt op woorden"}): ${fmt(x.gelezen)} producten, $${x.kosten_usd}.`
               + (x.nulmeting ? " Dit telt meteen als nulmeting: vanaf de volgende keer valt elk nieuw product op." : "")
               + (x.scraper === "openbare productlijst" ? " Kosten: niets, de tool vergelijkt deze lijst voortaan elke dag." : "") + tried + `<ul>${x.voorbeelden.map(v =>
               `<li>${esc(v.naam)}${v.prijs != null ? " · € " + String(v.prijs).replace(".", ",") : ""}</li>`).join("")}</ul>`
