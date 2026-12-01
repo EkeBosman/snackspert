@@ -2154,7 +2154,8 @@ def test_ah_search_uses_ah_own_new_label(conn, monkeypatch):
                      "rawData": {"propertyIcons": []}}], 0.01
         return [], 0.0
     monkeypatch.setattr(ap, "run_actor", fake)
-    settings = {**config.DEFAULTS, "supermarkt_apify_winkels": ["ah"], "supermarkt_ah_zoekwoorden": ["kroket", "gember"]}
+    settings = {**config.DEFAULTS, "supermarkt_apify_winkels": ["ah"], "supermarkt_ah_zoekwoorden": ["kroket", "gember"],
+                "supermarkt_ah_nieuw_label": False}
     collector.step_supermarkets_apify(collector.Run("t"), settings, force=True)
     assert calls == [("incognito_mode~albert-heijn-product-scraper", "kroket"),
                      ("incognito_mode~albert-heijn-product-scraper", "gember")]
@@ -2227,7 +2228,8 @@ def test_ah_search_counts_only_ah_label_even_after_learning(conn, monkeypatch):
     items = [{"title": f"AH Product {i}", "webshopId": 1000 + i, "rawData": {"propertyIcons": []}} for i in range(30)]
     items.append({"title": "AH Loaded kipcorn", "webshopId": 2000, "rawData": {"propertyIcons": ["nieuw"]}})
     monkeypatch.setattr(ap, "run_actor", lambda *a, **k: (items, 0.1))
-    settings = {**config.DEFAULTS, "supermarkt_apify_winkels": ["ah"], "supermarkt_ah_zoekwoorden": ["kip"]}
+    settings = {**config.DEFAULTS, "supermarkt_apify_winkels": ["ah"], "supermarkt_ah_zoekwoorden": ["kip"],
+                "supermarkt_ah_nieuw_label": False}
     run = collector.Run("t")
     collector.step_supermarkets_apify(run, settings, force=True)
     new = [r["name"] for r in conn.execute("SELECT name FROM products WHERE is_new = 1")]
@@ -2247,3 +2249,41 @@ def test_shop_round_out_of_budget_does_not_restart_every_minute(conn, monkeypatc
     assert collector.shop_due(conn, settings)
     collector.step_supermarkets_apify(collector.Run("supermarkt"), settings)
     assert not collector.shop_due(conn, settings)                         # tijdstip afgehandeld
+
+
+def test_ah_new_label_in_one_run_with_per_word_fallback(conn, monkeypatch):
+    """AH: één run met alleen AH's 'nieuw' (ook zonder snackwoord); mislukt die, dan per zoekwoord."""
+    from trendradar import collector
+
+    ap = _apify_offline(monkeypatch)
+    calls = []
+
+    def fake(platform, kind, values, per_value, max_usd, extra_input=None, max_items=None, **kw):
+        calls.append("nieuw" if extra_input.get("newOnly") else extra_input.get("searchQuery"))
+        if extra_input.get("newOnly"):
+            assert extra_input["maxItems"] == max_items == 1000 and max_usd < 5
+            return [{"title": "True Dates Caramel popcorn", "webshopId": 613530, "price": 2.29,
+                     "rawData": {"propertyIcons": ["nieuw"]}},
+                    {"title": "Hak Curry madras", "webshopId": 628499}], 1.0       # zonder ruwe AH-gegevens
+        return [], 0.0
+    monkeypatch.setattr(ap, "run_actor", fake)
+    settings = {**config.DEFAULTS, "supermarkt_apify_winkels": ["ah"], "supermarkt_ah_zoekwoorden": ["kroket"]}
+    run = collector.Run("t")
+    collector.step_supermarkets_apify(run, settings, force=True)
+    assert calls == ["nieuw"]                                             # geen dure zoekrondes meer
+    new = {r["name"] for r in conn.execute("SELECT name FROM products WHERE is_new = 1")}
+    assert new == {"True Dates Caramel popcorn", "Hak Curry madras"}
+    assert "label 'nieuw'" in db.get_state(conn, "supermarkt_status")["Albert Heijn"]["melding"]
+
+    # De 'nieuw'-run mislukt: dan alsnog per zoekwoord.
+    calls.clear()
+
+    def broken(platform, kind, values, per_value, max_usd, extra_input=None, **kw):
+        calls.append("nieuw" if extra_input.get("newOnly") else extra_input.get("searchQuery"))
+        if extra_input.get("newOnly"):
+            raise ap.ApifyError("400 onbekend veld")
+        return [{"title": "AH Loaded kipcorn", "webshopId": 2000, "rawData": {"propertyIcons": ["nieuw"]}}], 0.1
+    monkeypatch.setattr(ap, "run_actor", broken)
+    collector.step_supermarkets_apify(collector.Run("t"), settings, force=True)
+    assert calls == ["nieuw", "kroket"]
+    assert conn.execute("SELECT is_new FROM products WHERE id = 'ah:wi2000'").fetchone()[0] == 1

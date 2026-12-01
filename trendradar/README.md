@@ -336,7 +336,7 @@ De tool legt drie bronnen naast elkaar: het **assortiment** van de supermarkten,
 | Winkels | Bron | Hoe vaak | Kosten |
 |---|---|---|---|
 | Plus, Dirk, Aldi | de openbare productlijst (sitemap) van de winkel: het **hele** assortiment, ook producten zonder snackwoord in de naam | elke dag | gratis |
-| Albert Heijn | zoeken per woord (41 snackwoorden) via Apify, met AH's eigen label **nieuw** | vaste supermarkttijden | ± $2,70 per keer |
+| Albert Heijn | via Apify in één keer **alle** producten die AH zelf het label **nieuw** geeft (± 250 stuks, ook zonder snackwoord in de naam). Lukt dat niet, dan als reserve zoeken per woord (41 snackwoorden) | vaste supermarkttijden | ± $1 per keer (reserve: ± $2,70) |
 | Jumbo, Lidl, Vomar | zoeken op woorden via Apify | vaste supermarkttijden | ± $1,30 per keer |
 | Spar, Poiesz, Hoogvliet, DekaMarkt | [checkjebon](https://github.com/supermarkt/checkjebon), een open project dat elke dag het online assortiment verzamelt | elke ronde | gratis |
 
