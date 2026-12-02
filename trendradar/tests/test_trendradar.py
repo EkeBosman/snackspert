@@ -2288,3 +2288,23 @@ def test_ah_new_label_in_one_run_with_per_word_fallback(conn, monkeypatch):
     collector.step_supermarkets_apify(collector.Run("t"), settings, force=True)
     assert calls == ["nieuw", "kroket"]
     assert conn.execute("SELECT is_new FROM products WHERE id = 'ah:wi2000'").fetchone()[0] == 1
+
+
+def test_merge_duplicate_tips_with_longer_place_name(conn):
+    """'Snackbar De Poppe (Colmschate)' en '(Colmschate (Deventer))': samenvoegen zonder databasefout."""
+    from trendradar import imports
+
+    now = db.iso(db.now())
+    for name, place, status, lists in (("Snackbar De Poppe", "Colmschate", "bezocht", '["Overijssel"]'),
+                                       ("Snackbar De Poppe", "Colmschate (Deventer)", "nieuw", '["Routes"]'),
+                                       ("Snackbar de Poppe", "Colmschate", "te proberen", '[]')):
+        conn.execute("INSERT INTO spots(name, place, status, lists, added_at, updated_at) VALUES (?, ?, ?, ?, ?, ?)",
+                     (name, place, status, lists, now, now))
+    first = conn.execute("SELECT id FROM spots ORDER BY id").fetchone()[0]
+    conn.execute("INSERT INTO spot_geo(spot_id, lat, lon, looked_up) VALUES (?, 52.2, 6.2, ?)", (first, now))
+    assert imports.merge_duplicate_spots(conn) == 2
+    rows = [db.row_to_dict(r) for r in conn.execute("SELECT * FROM spots")]
+    assert len(rows) == 1
+    assert rows[0]["place"] == "Colmschate (Deventer)" and rows[0]["status"] == "bezocht"
+    assert rows[0]["lists"] == ["Overijssel", "Routes"]
+    assert not conn.execute("SELECT 1 FROM spot_geo").fetchone()          # plaats veranderd: opnieuw opzoeken

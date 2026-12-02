@@ -319,9 +319,15 @@ def merge_duplicate_spots(conn) -> int:
         status = max((r["status"] for r in rows),
                      key=lambda st: _STATUS_ORDER.index(st) if st in _STATUS_ORDER else 0)
         place = max((r["place"] or "" for r in rows), key=len)
+        # Eerst de dubbele weg: anders bestaat 'naam + plaats' even twee keer en weigert de database.
+        ids = [r["id"] for r in rest]
+        marks = ",".join("?" for _ in ids)
+        conn.execute(f"DELETE FROM spots WHERE id IN ({marks})", ids)
+        conn.execute(f"DELETE FROM spot_geo WHERE spot_id IN ({marks})", ids)
+        if place != (keep["place"] or ""):
+            conn.execute("DELETE FROM spot_geo WHERE spot_id = ?", (keep["id"],))  # opnieuw opzoeken
         conn.execute("UPDATE spots SET lists = ?, note = ?, specialty = ?, status = ?, place = ? WHERE id = ?",
                      (json.dumps(lists), notes, spec, status, place, keep["id"]))
-        conn.execute(f"DELETE FROM spots WHERE id IN ({','.join('?' for _ in rest)})", [r["id"] for r in rest])
         merged += len(rest)
     return merged
 
