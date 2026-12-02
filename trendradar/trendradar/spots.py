@@ -80,10 +80,13 @@ def listing(conn, include_demo: bool = True) -> dict:
     exact = {r["spot_id"]: r for r in conn.execute("SELECT * FROM spot_geo WHERE lat IS NOT NULL")}
     handles = {taste.zaak_key(h): v for h, v in ownposts.posted_handles(conn).items()}
     captions = ownposts.caption_index(conn)
+    last_import = db.get_state(conn, imports.LAST_IMPORT_STATE) or {}
+    fresh = set(last_import.get("ids") or [])
     rows = []
     for r in conn.execute("SELECT * FROM spots ORDER BY name COLLATE NOCASE"):
         s = db.row_to_dict(r)
         s["radar"] = hits.get(s["id"])
+        s["import_new"] = s["id"] in fresh
         s["maps"] = maps_search(s["name"], s["place"])
         key = _distinctive(s["name"])
         s["posted"] = handles.get(taste.zaak_key(s["name"])) or (ownposts.find_posted(key, captions) if key else None)
@@ -106,7 +109,8 @@ def listing(conn, include_demo: bool = True) -> dict:
     return {"spots": rows, "lists": lists, "regions": regions, "exact_cities": cities,
             "exact_missing": len(plekken.todo(conn, cities)), "exact_busy": plekken.progress()["running"],
             "home": {"name": home_name, "coords": list(home) if home else None},
-            "missing_places": len(geo.missing(conn))}
+            "missing_places": len(geo.missing(conn)),
+            "last_import": {"at": last_import.get("at"), "new": sum(1 for s in rows if s["import_new"])}}
 
 
 def routes(conn) -> list[dict]:

@@ -982,8 +982,11 @@ def api_import():
     parts = []
     if result["posts"]:
         parts.append(f"{result['posts']} eigen posts")
-    if result["spots"]:
-        parts.append(f"{result['spots']} tips ({result['spots_new']} nieuw)")
+    if result["spots"] or result["spots_skipped"]:
+        names = result["spots_new_names"]
+        new = (f": {', '.join(names[:8])}" + (f" en {len(names) - 8} meer" if len(names) > 8 else "")) if names else ""
+        parts.append(f"{result['spots']} tips, waarvan {result['spots_new']} nieuw{new}"
+                     + (f" ({result['spots_skipped']} eerder verwijderd, niet teruggezet)" if result["spots_skipped"] else ""))
     if result["routes"]:
         parts.append(f"{result['routes']} routes")
     return jsonify({**result, "melding": "Ingelezen: " + ", ".join(parts) + "."})
@@ -1034,6 +1037,7 @@ def add_tip():
     now = db.iso(db.now())
     lst = _text(d, "list", 60) or "Eigen tips"
     with db.session() as conn:
+        imports.unforget_spot(conn, name, _text(d, "place", 100))
         conn.execute(
             "INSERT INTO spots(name, place, specialty, region, lists, note, status, origin, added_at, updated_at) "
             "VALUES (?, ?, ?, ?, ?, ?, 'nieuw', 'handmatig', ?, ?) ON CONFLICT(name, place) DO UPDATE SET "
@@ -1065,6 +1069,9 @@ def update_tip(sid: int):
 @app.delete("/api/tips/<int:sid>")
 def delete_tip(sid: int):
     with db.session() as conn:
+        row = conn.execute("SELECT name, place FROM spots WHERE id = ?", (sid,)).fetchone()
+        if row:
+            imports.forget_spot(conn, row["name"], row["place"])
         conn.execute("DELETE FROM spots WHERE id = ?", (sid,))
     return jsonify({"ok": True})
 
