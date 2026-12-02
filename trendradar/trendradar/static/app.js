@@ -917,6 +917,10 @@
     fillSelect($("#t-list"), t.lists, "Alle lijsten");
     fillSelect($("#t-region"), t.regions, "Alle regio's");
     fillStatusFilter($("#t-status"), t.statuses);
+    const fresh = t.last_import?.new || 0;
+    $("#t-new-label").hidden = !fresh;
+    if (!fresh) $("#t-new").checked = false;
+    else $("#t-new-label").lastChild.textContent = ` Alleen ✨ nieuw uit je laatste import (${fresh}, ${ago(t.last_import.at)})`;
     const city = t.exact_cities?.[0];
     $("#t-view-city").hidden = !city;
     if (city) $("#t-view-city").textContent = `📍 Kaart ${city}`;
@@ -1003,13 +1007,16 @@
     if (!t) return;
     const q = $("#t-q").value.trim().toLowerCase();
     const lst = $("#t-list").value, reg = $("#t-region").value, st = $("#t-status").value, radar = $("#t-radar").checked;
+    const onlyNew = $("#t-new").checked;
     const rows = t.spots.filter(x => (!q || `${x.name} ${x.place} ${x.specialty}`.toLowerCase().includes(q))
-      && (!lst || x.lists.includes(lst)) && (!reg || x.region === reg) && statusMatch(st, x.status) && (!radar || x.radar))
-      .sort((a, b) => (b.radar?.posts || 0) - (a.radar?.posts || 0));
+      && (!lst || x.lists.includes(lst)) && (!reg || x.region === reg) && statusMatch(st, x.status) && (!radar || x.radar)
+      && (!onlyNew || x.import_new))
+      // Nieuw uit je laatste import bovenaan, daarna wat het meest in de radar staat.
+      .sort((a, b) => (b.import_new - a.import_new) || (b.radar?.posts || 0) - (a.radar?.posts || 0));
     if (state.tipsView === "kaart") { renderTipMap(rows); return; }
     if (state.tipsView === "stadkaart") { renderCityMap(rows); return; }
     $("#tbl-tips tbody").innerHTML = rows.length ? rows.map(x => `<tr>
-      <td><a class="tip-name" href="${safeHref(x.maps)}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(x.name)}</a>
+      <td><a class="tip-name" href="${safeHref(x.maps)}" target="_blank" rel="noopener" title="Open in Google Maps">${esc(x.name)}</a>${x.import_new ? ' <span class="badge new">✨ nieuw</span>' : ""}
         <div class="meta">${esc([x.place, x.region].filter(Boolean).join(" · "))}
         ${x.radar ? ` · <button class="linkish" data-posts="${esc(x.radar.post_ids.join(","))}" data-label="${esc(x.name)}">🔥 ${x.radar.posts} ${x.radar.posts === 1 ? "post" : "posts"}</button>` : ""}
         ${x.posted ? ` · ${x.posted.url ? `<a href="${safeHref(x.posted.url)}" target="_blank" rel="noopener">✓ gepost ${esc(x.posted.date || "")}</a>` : `✓ gepost ${esc(x.posted.date || "")}`}` : ""}</div></td>
@@ -1528,7 +1535,7 @@
       state.tipsView = b.dataset.v;
       showTipsView();
     });
-    ["#t-q", "#t-list", "#t-region", "#t-status", "#t-radar", "#t-map-routes"].forEach(id => $(id).addEventListener("input", renderTips));
+    ["#t-q", "#t-list", "#t-region", "#t-status", "#t-radar", "#t-new", "#t-map-routes"].forEach(id => $(id).addEventListener("input", renderTips));
     $("#t-map-wrap").addEventListener("click", async e => {
       if (e.target.closest("#t-city-geo")) {
         e.target.disabled = true;
@@ -1562,7 +1569,7 @@
     });
     $("#tbl-tips").addEventListener("click", async e => {
       const del = e.target.closest("[data-tip-del]");
-      if (del && confirm("Deze tip verwijderen?")) {
+      if (del && confirm("Deze tip verwijderen? Ook als hij in je volgende lijst nog staat, zet de tool hem niet terug.")) {
         await api(`/api/tips/${del.dataset.tipDel}`, { method: "DELETE" });
         loadTips();
       }

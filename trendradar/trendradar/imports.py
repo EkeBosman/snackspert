@@ -298,6 +298,28 @@ def spot_key(name: str, place: str) -> tuple[str, str]:
     return taste.zaak_key(name), _place_key(place)
 
 
+REMOVED_STATE = "tips_verwijderd"      # tips die je in de tool weggooide: niet terug bij een nieuwe import
+LAST_IMPORT_STATE = "tips_laatste_import"
+
+
+def _removed_keys(conn) -> set[str]:
+    return set(db.get_state(conn, REMOVED_STATE, []) or [])
+
+
+def forget_spot(conn, name: str, place: str) -> None:
+    """Onthoud een verwijderde tip, zodat hij niet terugkomt als je dezelfde lijst opnieuw stuurt."""
+    keys = _removed_keys(conn) | {"|".join(spot_key(name, place))}
+    db.set_state(conn, REMOVED_STATE, sorted(keys))
+
+
+def unforget_spot(conn, name: str, place: str) -> None:
+    """Zelf weer toegevoegd: dan mag hij ook via de import weer meedoen."""
+    key = "|".join(spot_key(name, place))
+    keys = _removed_keys(conn)
+    if key in keys:
+        db.set_state(conn, REMOVED_STATE, sorted(keys - {key}))
+
+
 _STATUS_ORDER = ["nieuw", "te proberen", "gepland", "bezocht", "gereviewd", "afgevallen"]
 
 
@@ -335,7 +357,7 @@ def merge_duplicate_spots(conn) -> int:
 def save(conn, parsed: dict) -> dict:
     """Slaat het resultaat van read_workbook op. Geeft per soort het aantal terug."""
     now = db.iso(db.now())
-    result = {"posts": 0, "spots": 0, "spots_new": 0, "routes": 0}
+    result = {"posts": 0, "spots": 0, "spots_new": 0, "spots_new_names": [], "spots_skipped": 0, "routes": 0}
     if parsed["posts"]:
         # Het Excel-overzicht is leidend: alles vervangen voorkomt dubbele posts. Automatisch
         # opgehaalde posts die (nog) niet in het bestand staan, blijven wel staan.
@@ -358,9 +380,14 @@ def save(conn, parsed: dict) -> dict:
         existing = {}
         for r in conn.execute("SELECT id, name, place, lists, specialty, region FROM spots"):
             existing.setdefault(spot_key(r["name"], r["place"]), dict(r))
+        removed = _removed_keys(conn)
+        new_ids = []
         for s in parsed["spots"]:
             key = spot_key(s["name"], s["place"])
             old = existing.get(key)
+            if not old and "|".join(key) in removed:
+                result["spots_skipped"] += 1   # eerder door jou verwijderd
+                continue
             if old:
                 lists = json.loads(old["lists"] or "[]")
                 if s["list"] not in lists:
@@ -379,8 +406,12 @@ def save(conn, parsed: dict) -> dict:
                                      "lists": json.dumps([s["list"]]), "specialty": s["specialty"],
                                      "region": s["region"]}
                     result["spots_new"] += 1
+                    new_ids.append(cur.lastrowid)
+                    result["spots_new_names"].append(s["name"] + (f" ({s['place']})" if s["place"] else ""))
             result["spots"] += 1
         merge_duplicate_spots(conn)
+        # Wat er bij deze import bij kwam: in de lijst gemarkeerd met ✨ tot de volgende import.
+        db.set_state(conn, LAST_IMPORT_STATE, {"at": now, "ids": new_ids})
     if parsed["routes"]:
         # Bijwerken op naam, zodat je status ('bezocht') blijft staan.
         old = {r["name"]: r["id"] for r in conn.execute("SELECT id, name FROM routes WHERE origin = 'import'")}

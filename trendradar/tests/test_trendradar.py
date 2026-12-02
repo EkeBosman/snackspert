@@ -47,6 +47,13 @@ def conn(tmp_path, monkeypatch):
     db.init()
     c = db.connect()
     yield c
+    # Achtergrondtaken (supermarktronde, test-knop, kaartplekken) eerst laten afronden: anders schrijven
+    # ze in de database van de vólgende test en falen daar willekeurig tests over kosten.
+    import threading
+
+    for t in threading.enumerate():
+        if t is not threading.current_thread() and not t.name.startswith(("pytest", "MainThread")):
+            t.join(timeout=10)
     c.close()
 
 
@@ -2308,3 +2315,40 @@ def test_merge_duplicate_tips_with_longer_place_name(conn):
     assert rows[0]["place"] == "Colmschate (Deventer)" and rows[0]["status"] == "bezocht"
     assert rows[0]["lists"] == ["Overijssel", "Routes"]
     assert not conn.execute("SELECT 1 FROM spot_geo").fetchone()          # plaats veranderd: opnieuw opzoeken
+
+
+def test_same_tips_list_again_only_new_ones_count(conn):
+    """Je stuurt steeds dezelfde lijst, aangevuld: alleen de toevoegingen zijn nieuw, je status blijft,
+    en wat je in de tool verwijderde komt niet terug."""
+    from trendradar import imports, spots
+    from trendradar.web import app
+
+    def tip(name, place):
+        return {"name": name, "place": place, "specialty": "", "region": "", "list": "Tips"}
+
+    def send(*tips):
+        return imports.save(conn, {"posts": [], "routes": [], "spots": list(tips)})
+
+    first = send(tip("Snackbar De Poppe", "Coevorden"), tip("Frietboutique", "Utrecht"))
+    assert first["spots_new"] == 2
+    poppe = conn.execute("SELECT id FROM spots WHERE name = 'Snackbar De Poppe'").fetchone()[0]
+    conn.execute("UPDATE spots SET status = 'bezocht', note = 'top' WHERE id = ?", (poppe,))
+    conn.commit()
+    client = app.test_client()
+    frit = conn.execute("SELECT id FROM spots WHERE name = 'Frietboutique'").fetchone()[0]
+    assert client.delete(f"/api/tips/{frit}").status_code == 200
+
+    second = send(tip("Snackbar de Poppe", "Coevorden"), tip("Frietboutique", "Utrecht"), tip("Bram Ladage", "Rotterdam"))
+    assert (second["spots_new"], second["spots_new_names"], second["spots_skipped"]) == (1, ["Bram Ladage (Rotterdam)"], 1)
+    row = db.row_to_dict(conn.execute("SELECT status, note FROM spots WHERE id = ?", (poppe,)).fetchone())
+    assert row == {"status": "bezocht", "note": "top"}                     # jouw status en notitie blijven
+    listing = spots.listing(conn)
+    assert [s["name"] for s in listing["spots"] if s["import_new"]] == ["Bram Ladage"]
+    assert listing["last_import"]["new"] == 1
+
+    # Zelf weer toegevoegd? Dan telt hij bij een volgende import gewoon weer mee.
+    conn.commit()
+    assert client.post("/api/tips", json={"name": "Frietboutique", "place": "Utrecht"}).status_code == 200
+    third = send(tip("Frietboutique", "Utrecht"), tip("Bram Ladage", "Rotterdam"))
+    assert (third["spots_new"], third["spots_skipped"]) == (0, 0)
+    assert not any(s["import_new"] for s in spots.listing(conn)["spots"])  # niets nieuws deze keer
