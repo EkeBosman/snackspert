@@ -186,7 +186,7 @@ def _posts_by_id(conn, ids, base) -> dict:
 
 def _slim(p: dict, base: dict | None = None) -> dict:
     keep = ("id", "platform", "author", "author_name", "author_followers", "text", "url",
-            "thumbnail", "location", "posted_at", "likes", "comments", "shares", "views",
+            "thumbnail", "location", "posted_at", "fetched_at", "likes", "comments", "shares", "views",
             "relevance", "nl_score", "categories", "brands", "products", "places", "city",
             "sentiment", "summary", "hashtags", "demo", "gain_per_hour", "flags")
     out = {k: p.get(k) for k in keep if k in p}

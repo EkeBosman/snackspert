@@ -339,6 +339,7 @@
       <div class="post-body">${thumb}<div class="post-text">${esc(p.text)}</div></div>
       <div>${tags}${p.city ? `<span class="badge">📍 ${esc(p.city)}</span>` : ""}${p.demo ? '<span class="badge warn">demo</span>' : ""}</div>
       <div class="post-foot">${metrics.join(" ")}<span>relevantie ${Math.round((p.relevance || 0) * 100)}%</span>
+      ${p.fetched_at && p.platform !== "nieuws" ? `<span class="meta" title="Cijfers van ${esc(new Date(p.fetched_at).toLocaleString("nl-NL"))}">gemeten ${ago(p.fetched_at)}</span>` : ""}
       ${p.url ? `<a href="${safeHref(p.url)}" target="_blank" rel="noopener">Open ↗</a>` : ""}</div>
     </article>`;
   }
@@ -527,6 +528,7 @@
     ["Kosten besparen", [
       ["alleen_nieuwe_posts", "Alleen posts sinds de vorige keer opvragen (datumfilter)", "checkbox"],
       ["herhaalmeting_per_ronde", "Snelle posts opnieuw meten (per platform per ronde)", "number", 1],
+      ["herhaalmeting_laat_per_ronde", "Rustige posts tot 3 dagen oud opnieuw meten, voor late virals (per platform per ronde)", "number", 1],
     ]],
     ["Nieuwe zaken via Google Maps (Apify, ± 1 dollar per week)", [
       ["maps_aan", "Elke week zoeken naar nieuwe zaken", "checkbox"],
@@ -536,6 +538,7 @@
     ]],
     ["Mijn posts automatisch bijwerken (Apify, ± 2 cent per week)", [
       ["eigen_instagram", "Je Instagram-account (zonder @, leeg = uit)", "text"],
+      ["eigen_tiktok", "Je TikTok-account, als dat anders heet (zonder @)", "text"],
       ["eigen_posts_dagen", "Elke … dagen", "number", 1],
     ]],
     ["Onderhoud", [
@@ -543,7 +546,7 @@
       ["backup_dagen", "Back-up elke … dagen", "number", 1],
       ["backup_map", "Back-upmap (leeg = Google Drive-map 'Snackspert Trendradar')", "text"],
     ]],
-    ["Supermarkten via Apify (AH, Jumbo, Plus, Lidl, Aldi, Dirk, Vomar · ± 3,50 dollar per keer, op de achtergrond)", [
+    ["Supermarkten via Apify (AH, Jumbo, Lidl, Vomar · ± 2,50 dollar per keer, op de achtergrond)", [
       ["supermarkt_apify_aan", "Deze winkels zelf doorzoeken via Apify", "checkbox"],
       ["supermarkt_tijden", "Vaste tijden (één per regel, bijv. 'maandag 07:00')", "textarea"],
       ["supermarkt_per_zoekwoord", "Producten per zoekwoord per winkel", "number", 1],

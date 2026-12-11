@@ -95,12 +95,14 @@ DEFAULTS: dict = {
                                   "kruiden", "limited"],   # plafond per winkel voor een heel assortiment (AH, Jumbo, Lidl)
     "alleen_nieuwe_posts": True,      # datumfilter: niet betalen voor posts die we al hebben
     "herhaalmeting_per_ronde": 15,    # snelste posts per platform opnieuw meten
+    "herhaalmeting_laat_per_ronde": 25,  # + rustige posts tot 3 dagen oud (pakken soms pas na een dag)
     "nieuws_aan": True,
     "thuisbasis": "Amsterdam",        # vanaf hier rekent de tool routes (retour)
     "extra_rss": [],
     "backup_map": "",                 # leeg: Google Drive-map 'Snackspert Trendradar', anders data/backups
     "backup_dagen": 7,
     "bewaar_maanden": 6,
+    "eigen_tiktok": "",               # alleen nodig als je TikTok-naam anders is dan je Instagram-naam
     "eigen_instagram": "",            # je eigen account: wekelijks je nieuwe posts en cijfers ophalen
     "eigen_posts_dagen": 7,
     # Nieuwe zaken via Google Maps: elke week een paar steden, op rij af.

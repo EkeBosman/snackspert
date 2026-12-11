@@ -2352,3 +2352,46 @@ def test_same_tips_list_again_only_new_ones_count(conn):
     third = send(tip("Frietboutique", "Utrecht"), tip("Bram Ladage", "Rotterdam"))
     assert (third["spots_new"], third["spots_skipped"]) == (0, 0)
     assert not any(s["import_new"] for s in spots.listing(conn)["spots"])  # niets nieuws deze keer
+
+
+def test_remeasure_catches_late_virals(conn, monkeypatch):
+    """Een post die rustig begint en na een dag ontploft (Davie's: 12k -> 104k) wordt opnieuw gemeten."""
+    from trendradar import collector
+
+    ap = _apify_offline(monkeypatch)
+    text = "Davie's broodjeszaak in Amsterdam, nieuwe special met Limburgs zuurvlees en friet. Rennen!"
+    store_posts(conn, [
+        post("fast", "Pistache kroket bij snackbar in Rotterdam gaat viraal, echt lekker", platform="tiktok",
+             views=400000, url="https://t/fast", hours_ago=5),
+        post("davies", text, platform="tiktok", author="snackspert", views=12000, url="https://t/davies", hours_ago=30),
+        post("old", text.replace("Davie's", "Broodje Bert"), platform="tiktok", views=3000, url="https://t/old",
+             hours_ago=60),
+        post("justdone", text.replace("Davie's", "Snackbar Piet"), platform="tiktok", views=3000,
+             url="https://t/justdone", hours_ago=60)], None)
+    long_ago = db.iso(db.now() - timedelta(hours=26))
+    conn.execute("UPDATE posts SET fetched_at = ?", (long_ago,))
+    conn.execute("UPDATE posts SET fetched_at = ? WHERE id = 'tiktok:justdone'",
+                 (db.iso(db.now() - timedelta(hours=7)),))                       # net gemeten: niet nog eens
+    conn.commit()
+    sent = []
+
+    def fake(platform, kind, urls, per, cap, **kw):
+        sent.append(sorted(urls))
+        p = {r["url"]: r for r in conn.execute("SELECT * FROM posts")}
+        return [{**dict(p[u]), "views": 104000 if "davies" in u else p[u]["views"]} for u in urls], 0.01
+    monkeypatch.setattr(ap, "run_actor", fake)
+    settings = {**config.DEFAULTS, "herhaalmeting_per_ronde": 1, "eigen_instagram": "Snackspert"}
+    run = collector.Run("test")
+    collector.step_remeasure(run, settings)
+    assert sent == [["https://t/davies", "https://t/fast", "https://t/old"]]   # snel + laat, in één run
+    assert conn.execute("SELECT views FROM posts WHERE id = 'tiktok:davies'").fetchone()[0] == 104000
+    line = run.lines[-1]["tekst"]
+    assert "1 snel, 2 laat" in line and "laat viraal: @snackspert (12k → 104k)" in line
+
+    # Ouder dan 3 dagen: niet meer.
+    conn.execute("UPDATE posts SET posted_at = ?, fetched_at = ?, remeasured_at = NULL",
+                 (db.iso(db.now() - timedelta(hours=80)), long_ago))
+    conn.commit()
+    sent.clear()
+    collector.step_remeasure(collector.Run("test"), settings)
+    assert sent == []
