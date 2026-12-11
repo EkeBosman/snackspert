@@ -431,14 +431,30 @@ def _reconcile_account(run: Run) -> None:
                  f"(Apify rekende ${actual:.2f}, de tool telde ${counted:.2f})")
 
 
-def step_remeasure(run: Run, settings: dict) -> None:
-    """Meet de snelste posts van de afgelopen 2 dagen opnieuw.
+LATE_WINDOW_H = 72      # posts tot 3 dagen oud krijgen nog een herhaalmeting
+LATE_AFTER_H = 12       # ... als de vorige meting minstens 12 uur oud is
+LATE_GROWTH = 3         # zoveel keer meer views dan bij de vorige meting: laat viraal
+LATE_MIN_VIEWS = 10000
 
-    Zo zie je of een video echt doorschiet (views per uur sinds de vorige
-    meting) in plaats van één momentopname. Kost per post één resultaat.
+
+def own_handles(settings: dict) -> set[str]:
+    """Je eigen accounts (Instagram, TikTok): die worden altijd opnieuw gemeten."""
+    return {h.strip().lstrip("@").lower() for h in (settings.get("eigen_instagram"), settings.get("eigen_tiktok"))
+            if h and h.strip()}
+
+
+def step_remeasure(run: Run, settings: dict) -> None:
+    """Meet posts opnieuw, in twee rijen.
+
+    Snel: de snelste posts van de afgelopen 2 dagen, elke ronde. Zo zie je of een video echt
+    doorschiet in plaats van één momentopname.
+    Laat: posts tot 3 dagen oud die al 12 uur niet gemeten zijn, de langst niet gemeten eerst
+    (je eigen posts voorop). Een post die rustig begint en pas na een dag ontploft, valt zo ook
+    op. Kost per post één resultaat (± $0,002).
     """
     per_platform = int(settings.get("herhaalmeting_per_ronde", 0))
-    if not per_platform or not apify.available():
+    late_per_platform = int(settings.get("herhaalmeting_laat_per_ronde", 0) or 0)
+    if not (per_platform or late_per_platform) or not apify.available():
         return
     with db.session() as conn:
         if budget.plan(conn, settings)["left_usd"] <= 0:
@@ -447,23 +463,38 @@ def step_remeasure(run: Run, settings: dict) -> None:
         acct = db.get_state(conn, "apify_account")
     if acct and acct.get("limit_usd", 0) - acct.get("used_usd", 0) < 0.05:
         return
-    since = db.iso(db.now() - timedelta(hours=48))
-    recent = db.iso(db.now() - timedelta(hours=settings["interval_uren"] - 0.5))
+    now = db.now()
+    fast_since = db.iso(now - timedelta(hours=48))
+    recent = db.iso(now - timedelta(hours=settings["interval_uren"] - 0.5))
+    late_before = db.iso(now - timedelta(hours=LATE_AFTER_H))
+    own = own_handles(settings)
     with db.session() as conn:
         base = signals.baselines(conn, include_demo=False)
         rows = conn.execute(
             "SELECT * FROM posts WHERE posted_at >= ? AND demo = 0 AND url IS NOT NULL "
             "AND platform IN ('tiktok', 'instagram') AND relevance >= 0.35 AND nl_score >= 0.4 "
             "AND (remeasured_at IS NULL OR remeasured_at < ?) AND fetched_at < ?",
-            (since, recent, recent)).fetchall()
+            (db.iso(now - timedelta(hours=LATE_WINDOW_H)), recent, recent)).fetchall()
     ranked: dict[str, list] = {}
+    late: dict[str, list] = {}
     for p in rows:
-        sig = signals.of_post(p, base)
-        ranked.setdefault(p["platform"], []).append(
-            ((sig["breakout"], sig["views_x"] or 0, sig["shares_x"] or 0), p["url"], p["id"]))
-    for platform, items in ranked.items():
-        chosen = sorted(items, reverse=True)[:per_platform]
-        urls = [u for _, u, _ in chosen]
+        if p["posted_at"] >= fast_since:
+            sig = signals.of_post(p, base)
+            ranked.setdefault(p["platform"], []).append(
+                ((sig["breakout"], sig["views_x"] or 0, sig["shares_x"] or 0), p))
+        if p["fetched_at"] < late_before or (p["author"] or "") in own:
+            # Eigen posts voorop, dan wat het langst niet gemeten is.
+            late.setdefault(p["platform"], []).append(((p["author"] or "") not in own, p["fetched_at"], p))
+    for platform in sorted(set(ranked) | set(late)):
+        chosen = [p for _, p in sorted(ranked.get(platform, []), key=lambda x: x[0], reverse=True)[:per_platform]]
+        picked = {p["id"] for p in chosen}
+        extra = [p for *_, p in sorted(late.get(platform, []), key=lambda x: x[:2]) if p["id"] not in picked]
+        extra = extra[:late_per_platform]
+        chosen += extra
+        if not chosen:
+            continue
+        before = {p["id"]: (p["views"] or 0, p["author"], p["url"]) for p in chosen}
+        urls = [p["url"] for p in chosen]
         cap = len(urls) * settings[f"prijs_{platform}_per_1000"] / 1000 * 1.5
         try:
             found, cost = apify.run_actor(platform, "post", urls, 1, cap,
@@ -480,9 +511,19 @@ def step_remeasure(run: Run, settings: dict) -> None:
         with db.session() as conn:
             store_posts(conn, posts, None)
             conn.executemany("UPDATE posts SET remeasured_at = ? WHERE id = ?",
-                             [(db.iso(db.now()), pid) for _, _, pid in chosen])
+                             [(db.iso(db.now()), pid) for pid in before])
         run.cost += cost
-        run.note(f"Herhaalmeting {platform}: {len(posts)} snelle posts opnieuw gemeten, ${cost:.3f}")
+        jumped = sorted(((p["views"], before[p["id"]]) for p in posts if p["id"] in before
+                         and p["views"] >= LATE_MIN_VIEWS and p["views"] >= LATE_GROWTH * max(1, before[p["id"]][0])),
+                        key=lambda x: -x[0])
+        run.note(f"Herhaalmeting {platform}: {len(posts)} posts opnieuw gemeten "
+                 f"({len(chosen) - len(extra)} snel, {len(extra)} laat), ${cost:.3f}"
+                 + (" · laat viraal: " + ", ".join(f"@{a} ({_compact(old)} → {_compact(v)})"
+                                                    for v, (old, a, _) in jumped[:5]) if jumped else ""))
+
+
+def _compact(n: int) -> str:
+    return f"{n / 1e6:.1f}M".replace(".0M", "M") if n >= 1e6 else f"{round(n / 1000)}k" if n >= 1000 else str(n)
 
 
 def step_ai(run: Run, settings: dict) -> None:
