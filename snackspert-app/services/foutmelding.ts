@@ -22,6 +22,31 @@ const UIT_APP_JSON: string =
 
 const DSN: string = SENTRY_DSN || UIT_APP_JSON;
 
+/**
+ * Meldingen die niets over de app zeggen, alleen over de verbinding van de
+ * gebruiker: geen bereik, een tunnel, wifi die wegvalt. Die horen niet in het
+ * overzicht, want ze zijn met geen enkele code op te lossen en ze verdringen
+ * de fouten waar je wél iets aan hebt.
+ *
+ * Let op het verschil: een antwoord mét een status (bijvoorbeeld "gaf 504") is
+ * een serverfout en blijft gewoon gemeld — dat was precies hoe we die 504 op
+ * de overzichtspagina gevonden hebben.
+ */
+const VERBINDINGSRUIS = [
+  /network request failed/i,
+  /the network connection was lost/i,
+  /the request timed out/i,
+  /timeout|timed out/i,
+  /aborted|abort(error)?/i,
+  /load failed/i,
+  /connection (reset|refused|appears to be offline)/i,
+  /internet connection appears to be offline/i,
+];
+
+function isVerbindingsruis(bericht: string): boolean {
+  return VERBINDINGSRUIS.some((p) => p.test(bericht));
+}
+
 export const FOUTMELDING_AAN = DSN.length > 0;
 
 let gestart = false;
@@ -48,6 +73,18 @@ export function startFoutmelding(): void {
     beforeSend(event) {
       delete event.user;
       delete event.server_name;
+
+      // Ook fouten die Sentry zelf oppikt langs deze zeef halen, niet alleen
+      // de meldingen die wij met meldFout() sturen.
+      const bericht = [
+        event.message,
+        ...(event.exception?.values || []).map((v) => `${v.type}: ${v.value}`),
+      ]
+        .filter(Boolean)
+        .join(' ');
+
+      if (bericht && isVerbindingsruis(bericht)) return null;
+
       return event;
     },
   });
@@ -61,8 +98,9 @@ export function startFoutmelding(): void {
  */
 export function meldFout(fout: unknown, waar: string, extra?: Record<string, unknown>): void {
   if (!FOUTMELDING_AAN) return;
-  Sentry.captureException(fout instanceof Error ? fout : new Error(String(fout)), {
-    tags: { waar },
-    extra,
-  });
+
+  const fouting = fout instanceof Error ? fout : new Error(String(fout));
+  if (isVerbindingsruis(`${fouting.name}: ${fouting.message}`)) return;
+
+  Sentry.captureException(fouting, { tags: { waar }, extra });
 }
