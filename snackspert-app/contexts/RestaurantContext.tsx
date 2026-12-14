@@ -12,6 +12,7 @@ import {
   TermParam,
   VIJF_STERREN,
 } from '../services/lijst';
+import { fetchAppData } from '../services/snackspert';
 import { loadCache, saveCache } from '../services/cache';
 import { slugId } from '../utils/id';
 import { meldFout } from '../services/foutmelding';
@@ -212,9 +213,48 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     }
 
     try {
-      // Stap 1: de overzichtspagina (alle restaurants, hun adressen, foto's,
-      // coördinaten en alle categorieën/diëten) plus de REST-lijst voor de
-      // post-id's. Allebei tegelijk.
+      // Stap 1: het endpoint op de site, dat alles in één aanvraag geeft —
+      // restaurants, adressen, foto's, coördinaten, sterren, categorieën en
+      // diëten. Lukt dat, dan zijn we hier klaar.
+      //
+      // Hiervoor waren dit bijna 800 aanvragen en 35 MB per nieuwe gebruiker,
+      // waarvan het grootste deel één recensiepagina per restaurant om er de
+      // sterren uit te tellen.
+      try {
+        const via = await fetchAppData();
+        if (stopBackgroundRef.current) return;
+
+        // De recensieteksten komen niet mee uit het endpoint; die staan wel in
+        // de cache van een eerdere sessie, dus die houden we vast.
+        const metTekst = via.restaurants.map(r => {
+          const cached = cachedBySlug.get(r.slug);
+          return cached?.tekst ? { ...r, tekst: cached.tekst } : r;
+        });
+
+        setTermen({
+          categorieen: via.categorieen.map(label => ({ slug: label, label })),
+          dieten: via.dieten.map(label => ({ slug: label, label })),
+        });
+        // Alles is binnen, dus er valt niets meer op de achtergrond te halen.
+        termWachtrij.current = [];
+        for (const label of [...via.categorieen, ...via.dieten]) {
+          termGeladen.current.add(label);
+        }
+
+        allRef.current = metTekst;
+        setRestaurants(metTekst);
+        setIsLoading(false);
+        await saveCache(metTekst);
+        return;
+      } catch (e) {
+        // Geen endpoint (of iets onverwachts): terugvallen op de oude route,
+        // die de site pagina voor pagina uitleest. Trager en zwaarder, maar de
+        // app blijft werken.
+        meldFout(e, 'endpoint-overslaan', { duurMs: Date.now() - begonnenOp });
+      }
+
+      // Stap 2: de oude route. De overzichtspagina plus de REST-lijst voor de
+      // post-id's, allebei tegelijk.
       const [index, summaries] = await Promise.all([
         fetchSiteIndex(),
         // De id's zijn een nette-maar-niet-essentiële toevoeging; valt dit om,

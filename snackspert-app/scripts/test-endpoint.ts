@@ -1,0 +1,112 @@
+/**
+ * Test de omzetting van het endpoint-antwoord tegen een echt antwoord.
+ *
+ * Geef het pad naar een opgeslagen antwoord mee:
+ *   npm run test:endpoint -- ~/Downloads/snackspert-app.json
+ *
+ * Of haal het rechtstreeks op:
+ *   npm run test:endpoint -- https://snackspert.nl/wp-json/snackspert/v1/app
+ */
+
+import { readFileSync } from 'fs';
+import { mapAppData } from '../services/snackspert';
+
+let mislukt = 0;
+
+function check(wat: string, werkelijk: unknown, verwacht: unknown) {
+  const a = JSON.stringify(werkelijk);
+  const b = JSON.stringify(verwacht);
+  if (a === b) {
+    console.log(`  ok    ${wat}`);
+  } else {
+    mislukt++;
+    console.log(`  FOUT  ${wat}\n          verwacht: ${b}\n          gekregen: ${a}`);
+  }
+}
+
+function meld(wat: string, waarde: unknown) {
+  console.log(`  ·     ${wat}: ${waarde}`);
+}
+
+async function haal(bron: string): Promise<unknown> {
+  if (/^https?:\/\//.test(bron)) {
+    const r = await fetch(bron, { headers: { 'User-Agent': 'Snackspert-app/1.0 (+https://snackspert.nl)' } });
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    return r.json();
+  }
+  return JSON.parse(readFileSync(bron, 'utf8'));
+}
+
+async function main(): Promise<number> {
+  const bron = process.argv[2];
+  if (!bron) {
+    console.error('Geef een bestand of een URL mee.\n');
+    return 1;
+  }
+
+  const ruw = await haal(bron);
+  const lijst = Array.isArray(ruw) ? ruw : (ruw as { data?: unknown[] })?.data;
+  const data = mapAppData(lijst as never);
+
+  console.log(`\nBron: ${bron}\n`);
+
+  console.log('omvang');
+  check('alle restaurants komen door', data.restaurants.length, (lijst as unknown[]).length);
+  meld('restaurants', data.restaurants.length);
+  meld('categorieën', `${data.categorieen.length} — ${data.categorieen.join(', ')}`);
+  meld('diëten', data.dieten.join(', '));
+
+  console.log('\nlabels');
+  check('"5 sterren" zit niet bij de categorieën', data.categorieen.includes('5 sterren'), false);
+  check('shoarma-doner wordt leesbaar', data.categorieen.includes('Shoarma/döner'), true);
+  check('midden-oosters wordt leesbaar', data.categorieen.includes('Midden-Oosters'), true);
+  check('diëten met hoofdletter', data.dieten, ['Vega', 'Vegan']);
+
+  const perSlug = new Map(data.restaurants.map(r => [r.slug, r]));
+
+  console.log('\nsteekproef — tegen wat de app zelf toonde');
+  const bekend: Array<[string, number, string, string]> = [
+    ['carels-cafetaria', 4, 'Amstelveen', 'Nederland'],
+    ['de-pizzakeuken', 4.5, 'Amsterdam', 'Nederland'],
+    ['broodje-vasum', 4.5, 'Amsterdam', 'Nederland'],
+    ['t-fritkotje', 3.5, 'Antwerpen', 'België'],
+  ];
+  for (const [slug, sterren, stad, land] of bekend) {
+    const r = perSlug.get(slug);
+    if (!r) {
+      mislukt++;
+      console.log(`  FOUT  ${slug} ontbreekt`);
+      continue;
+    }
+    check(`${slug} — sterren`, r.sterren, sterren);
+    check(`${slug} — stad`, r.stad, stad);
+    check(`${slug} — land`, r.land, land);
+  }
+
+  console.log('\nvolledigheid');
+  const zonderNaam = data.restaurants.filter(r => !r.naam).length;
+  const zonderPagina = data.restaurants.filter(r => !r.paginaUrl).length;
+  const zonderCoord = data.restaurants.filter(r => r.latitude === null).length;
+  const zonderCat = data.restaurants.filter(r => r.categorieen.length === 0).length;
+  const metTekst = data.restaurants.filter(r => r.tekst).length;
+  const dubbeleIds = data.restaurants.length - new Set(data.restaurants.map(r => r.id)).size;
+
+  check('iedereen heeft een naam', zonderNaam, 0);
+  check('iedereen heeft een pagina-URL', zonderPagina, 0);
+  check('geen dubbele id\'s', dubbeleIds, 0);
+  check('geen recensieteksten in het endpoint', metTekst, 0);
+  meld('zonder coördinaten (krijgen geen pin)', zonderCoord);
+  meld('zonder categorie', zonderCat);
+  meld('met sterren', data.restaurants.filter(r => r.sterren > 0).length);
+
+  console.log(mislukt === 0 ? '\nAlles goed.\n' : `\n${mislukt} test(s) mislukt.\n`);
+  return mislukt === 0 ? 0 : 1;
+}
+
+main().then(
+  code => process.exit(code),
+  e => {
+    console.error('\nFout:', e instanceof Error ? e.message : e);
+    process.exit(1);
+  }
+);
