@@ -1,108 +1,59 @@
-# Voor de websitebouwer — waarom de app zoveel aanvragen doet
+# Eén endpoint voor de Snackspert-app
 
-Kort antwoord op de vraag: **ja, dat klopt.** De app doet bij een eerste start
-bijna achthonderd aanvragen aan snackspert.nl. Dat is geen bijwerking maar een
-gevolg van hoe hij is gebouwd, en het is op te lossen.
+## Waarom
 
-Dit document legt uit hoeveel het precies is, waarom, en wat de twee opties
-zijn. De tweede is de echte oplossing en kost aan jouw kant ongeveer een uur.
+De app doet bij een eerste start ongeveer **795 aanvragen** aan snackspert.nl
+en haalt daarbij zo'n 35 MB op. Verreweg het grootste deel daarvan is **één
+recensiepagina per restaurant** — 761 stuks van ongeveer 43 kB — en die worden
+alleen opgehaald om er de sterrenbeoordeling uit te lezen.
 
----
-
-## Wat de app nu doet, per gebruiker
-
-Bij een **eerste start** (nog niets in de cache):
-
-| Wat | Aanvragen | Per stuk | Totaal |
-|---|---|---|---|
-| De restaurantlijst, 200 per pagina | 4 | ~300 kB | ~1,2 MB |
-| `/wp-json/wp/v2/restaurant` voor de id's | 8 | klein | — |
-| Eén pagina per categorie en dieet | 22 | 50–300 kB | ~2 MB |
-| **Eén recensiepagina per restaurant** | **tot 761** | **~43 kB** | **~33 MB** |
-
-Samen: ongeveer **795 aanvragen en 35 MB** per gebruiker die de app voor het
-eerst opent.
-
-Bij een **tweede start** is het ongeveer twaalf aanvragen: de cache houdt alles
-vast en alleen nieuwe recensies worden opgehaald.
-
-Dat verklaart wat jullie zagen. Een gewone bezoeker op de site haalt één pagina
-op. Na de aankondiging openden duizenden mensen de app tegelijk, allemaal voor
-het eerst — en dat is een heel ander soort verkeer.
-
----
-
-## Waarom die 761 recensiepagina's
-
-De app toont per zaak een sterrenbeoordeling. Die staat nergens anders dan in
-de recensietekst zelf, als ⭐-tekens.
-
-Nagegaan en niet beschikbaar:
+Dat is zo gebouwd omdat die beoordeling nergens anders te krijgen is:
 
 - `/wp-json/wp/v2/restaurant` geeft `content` leeg terug
 - `acf` is leeg op elk restaurant-object
 - er bestaat geen `type_food`-taxonomie in de REST API
-- de Yoast-beschrijving is voor alle restaurants dezelfde auteursbio
+- de Yoast-beschrijving is bij elk restaurant dezelfde auteursbio
 - `/restaurant/feed/` is geen feed
 
-Daarom haalt de app elke recensiepagina apart op en leest de sterren uit de
-HTML. Hetzelfde geldt voor de categorieën: die bestaan alleen als filter op
-`/restaurants/`, dus vraagt de app één gefilterde pagina per categorie op.
+Hetzelfde geldt voor de categorieën: die bestaan alleen als filter op
+`/restaurants/`, dus vraagt de app één gefilterde pagina per categorie op. Dat
+zijn er nog eens 22.
 
-Het is een omweg omdat er geen directe weg was. Maar die kun je maken.
+Bij een tweede start is het ongeveer twaalf aanvragen — dan zit alles in de
+cache van de app. Het gaat dus puur om nieuwe gebruikers, en na een
+aankondiging zijn dat er veel tegelijk.
 
----
-
-## Oplossing 1 — cachen (snel, aan jullie kant)
-
-Elke gebruiker vraagt **exact dezelfde** pagina's op. Dezelfde 761 recensies,
-dezelfde 22 categoriepagina's, dezelfde lijst. Een paginacache maakt die vrijwel
-gratis: de eerste bezoeker genereert hem, de rest krijgt hem uit het geheugen.
-
-Belangrijk daarbij: de app vraagt URL's **met queryparameters** op, zoals
-`/restaurants/?_per_page=200` en `/restaurants/?_category=hamburger&_per_page=200`.
-Veel cacheplugins slaan URL's met parameters standaard over. Juist die moeten
-mee, anders cach je het makkelijke deel en niet het zware.
-
-Dit helpt direct en vermindert de belasting met orden van grootte. Maar het
-dataverkeer blijft: 35 MB per nieuwe gebruiker, ook uit een cache.
+**Met één endpoint gaat dit van 795 aanvragen naar 1, en van 35 MB naar
+ongeveer 300 kB.**
 
 ---
 
-## Oplossing 2 — één endpoint (de echte oplossing)
+## Wat de app nodig heeft
 
-Geef de app één JSON-adres met alles wat hij nodig heeft. Dan gaat hij van
-**795 aanvragen naar 1**, en van 35 MB naar ongeveer 300 kB.
+Per restaurant, in één JSON-lijst:
 
-Dit is ongeveer een uur werk en lost het probleem definitief op — ook voor elke
-volgende lancering.
+| Veld | Wat erin hoort |
+|---|---|
+| `slug` | de slug van het restaurant — de sleutel waar alles op draait |
+| `titel` | de naam |
+| `link` | de permalink |
+| `adres` | het volledige adres, inclusief land bij buitenlandse zaken |
+| `foto` | URL van de afbeelding |
+| `lat` / `lng` | coördinaten als getal |
+| `sterren` | aantal ⭐ in de recensie, 0 tot 5, halve ster als `.5` |
+| `categorieen` | slugs, bijvoorbeeld `["hamburger", "snackbar"]` |
+| `dieten` | `["vega"]`, `["vegan"]`, of leeg |
 
-### Wat de app nodig heeft, per restaurant
+---
 
-| Veld | Nu vandaan | Opmerking |
-|---|---|---|
-| `slug` | lijstpagina | de sleutel waarop alles draait |
-| `titel` | lijstpagina | |
-| `link` | REST API | |
-| `adres` | lijstpagina | volledig, inclusief land |
-| `foto` | lijstpagina | de URL uit `background-image` |
-| `lat` / `lng` | `restaurantLocations` | |
-| `sterren` | **761 losse pagina's** | aantal ⭐ in de recensie, 0–5 |
-| `categorieen` | **22 gefilterde pagina's** | slugs, bijv. `["hamburger"]` |
-| `dieten` | 2 gefilterde pagina's | `["vega"]` of `["vegan"]` |
+## De code
 
-### Voorbeeld
+In `functions.php` van het thema, of als kleine eigen plugin.
 
 ```php
 <?php
 /**
  * Eén endpoint met alles wat de Snackspert-app nodig heeft.
- *
- * De app doet nu bijna 800 aanvragen per nieuwe gebruiker, vooral omdat de
- * sterrenbeoordeling alleen uit de recensiepagina te halen is. Hiermee wordt
- * dat één aanvraag.
- *
- * In functions.php van het thema, of als kleine eigen plugin.
  */
 
 add_action('rest_api_init', function () {
@@ -114,8 +65,7 @@ add_action('rest_api_init', function () {
 });
 
 function snackspert_app_data() {
-    // Een dag cachen: de app vraagt hem bij elke eerste start op, en de
-    // inhoud verandert hooguit een paar keer per week.
+    // Een dag cachen: de inhoud verandert hooguit een paar keer per week.
     $cache = get_transient('snackspert_app_data');
     if ($cache !== false) {
         return rest_ensure_response($cache);
@@ -129,22 +79,19 @@ function snackspert_app_data() {
 
     $uit = [];
     foreach ($posts as $p) {
-        // LET OP: vul hier in waar de recensietekst werkelijk staat. In de
-        // gerenderde pagina zit hij in <div class="text">, maar post_content
-        // is leeg — dus het is een meta- of ACF-veld.
-        $tekst = get_post_meta($p->ID, 'VUL_HIER_HET_VELD_IN', true);
+        $tekst = get_post_meta($p->ID, 'RECENSIE_VELD', true);          // ① 
 
         $uit[] = [
-            'slug'         => $p->post_name,
-            'titel'        => html_entity_decode(get_the_title($p)),
-            'link'         => get_permalink($p),
-            'adres'        => get_post_meta($p->ID, 'VUL_HIER_HET_ADRESVELD_IN', true),
-            'foto'         => get_the_post_thumbnail_url($p, 'medium_large') ?: '',
-            'lat'          => (float) get_post_meta($p->ID, 'VUL_HIER_LAT_IN', true),
-            'lng'          => (float) get_post_meta($p->ID, 'VUL_HIER_LNG_IN', true),
-            'sterren'      => snackspert_tel_sterren($tekst),
-            'categorieen'  => wp_list_pluck(wp_get_post_terms($p->ID, 'type_food'), 'slug'),
-            'dieten'       => wp_list_pluck(wp_get_post_terms($p->ID, 'diet'), 'slug'),
+            'slug'        => $p->post_name,
+            'titel'       => html_entity_decode(get_the_title($p)),
+            'link'        => get_permalink($p),
+            'adres'       => get_post_meta($p->ID, 'ADRES_VELD', true),  // ②
+            'foto'        => get_the_post_thumbnail_url($p, 'medium_large') ?: '',
+            'lat'         => (float) get_post_meta($p->ID, 'LAT_VELD', true),  // ③
+            'lng'         => (float) get_post_meta($p->ID, 'LNG_VELD', true),  // ③
+            'sterren'     => snackspert_tel_sterren($tekst),
+            'categorieen' => wp_list_pluck(wp_get_post_terms($p->ID, 'type_food'), 'slug'),  // ④
+            'dieten'      => wp_list_pluck(wp_get_post_terms($p->ID, 'diet'), 'slug'),       // ④
         ];
     }
 
@@ -157,49 +104,79 @@ function snackspert_tel_sterren($tekst) {
     if (!is_string($tekst) || $tekst === '') {
         return 0;
     }
-    $vol   = preg_match_all('/\x{2B50}|\x{2605}/u', $tekst);
-    $half  = preg_match('/\x{00BD}|&frac12;/u', $tekst) ? 0.5 : 0;
+    $vol    = preg_match_all('/\x{2B50}|\x{2605}/u', $tekst);
+    $half   = preg_match('/\x{00BD}|&frac12;/u', $tekst) ? 0.5 : 0;
     $totaal = $vol + $half;
 
     return $totaal > 0 && $totaal <= 5 ? $totaal : 0;
 }
 
-// De cache legen zodra er een recensie bijkomt of verandert.
+// Cache legen zodra er een recensie bijkomt of verandert.
 add_action('save_post_restaurant', function () {
     delete_transient('snackspert_app_data');
 });
 ```
 
-### Twee dingen om op te letten
+---
 
-**De taxonomie-namen.** Ik heb `type_food` en `diet` aangehouden, want zo heten
-de filters op `/restaurants/`. Klopt dat niet, pas ze dan aan — of stuur me de
-uitvoer van `/wp-json/wp/v2/taxonomies`, dan kijk ik mee.
+## Wat jij moet invullen
 
-**Waar de recensietekst staat.** Dat weet ik niet: `post_content` is leeg en het
-`acf`-veld komt leeg terug in de REST API. Jij weet waar het thema hem vandaan
-haalt. Alleen die ene regel moet kloppen, de rest werkt dan vanzelf.
+Vier plekken, gemarkeerd met ① tot ④ in de code hierboven.
+
+### ① `RECENSIE_VELD` — waar staat de recensietekst?
+
+De belangrijkste. Hier worden de sterren uit geteld.
+
+In de gerenderde pagina staat de tekst in `<div class="text">`, maar
+`post_content` is leeg en `acf` komt leeg terug via REST. Het is dus een
+meta-veld of een ACF-veld dat niet in de API is opengezet. Jij weet waar het
+thema hem vandaan haalt.
+
+Is het een ACF-veld, dan kun je ook `get_field('veldnaam', $p->ID)` gebruiken in
+plaats van `get_post_meta`.
+
+### ② `ADRES_VELD` — waar staat het adres?
+
+Het volledige adres zoals het op de site getoond wordt, inclusief het land bij
+buitenlandse zaken. Bijvoorbeeld `Londenstraat 48, 2000 Antwerpen, België`.
+
+Staat het al goed in één veld, dan is dit klaar. Staat het verspreid over
+losse velden, plak ze dan aan elkaar in dezelfde volgorde als op de site.
+
+### ③ `LAT_VELD` en `LNG_VELD` — de coördinaten
+
+Deze bestaan zeker, want ze zitten nu al in de `restaurantLocations`-array op
+`/restaurants/`. Kijk waar het thema die vandaan haalt.
+
+### ④ De taxonomie-namen
+
+Ik heb `type_food` en `diet` aangehouden, want zo heten de filterparameters op
+`/restaurants/` (`?_category=` gebruikt intern `type_food`). Kloppen die namen
+niet, pas ze dan aan.
+
+Zijn het geen taxonomieën maar velden, laat het dan weten — dan pas ik het
+voorbeeld aan.
 
 ---
 
-## Wat ik aan mijn kant al heb gedaan
+## Controleren of het klopt
 
-Niet alles lag aan de hoeveelheid. Vandaag aangepast:
+Open na het plaatsen dit adres in je browser:
 
-- de lijst wordt per 200 opgehaald in plaats van alles in één keer (dat liep in
-  een time-out en gaf 504's)
-- de categorieën worden niet meer allemaal tegelijk opgehaald, maar één voor
-  één met anderhalve seconde ertussen — eerst waren dat 22 gelijktijdige
-  aanvragen, wat er van buitenaf uitzag als scrapen
-- de app identificeert zich nu eerlijk als `Snackspert-app/1.0` in plaats van
-  zich voor te doen als Safari
+```
+https://snackspert.nl/wp-json/snackspert/v1/app
+```
 
-Dat laatste is waar de blokkade op afging: de User-Agent die de app gebruikte
-staat op blokkeerlijsten. Alle andere kwamen er gewoon doorheen.
+Je zou een lijst van ruim 750 objecten moeten zien. Loop er een paar langs:
 
-**Verzoek:** laat `Snackspert-app/1.0` expliciet door in de firewall, zodat het
-verkeer van de app herkenbaar is in de logs en niet per ongeluk opnieuw
-geblokkeerd wordt.
+- **`sterren` staat niet overal op 0.** Staat alles op 0, dan is ① niet goed —
+  dan wordt er een leeg veld uitgelezen.
+- **`adres` is gevuld en compleet**, inclusief land bij buitenlandse zaken.
+- **`lat` en `lng` zijn geen 0.**
+- **`categorieen` is niet overal leeg.** Staat alles leeg, dan klopt ④ niet.
 
-Komt dat endpoint er, dan is al het bovenstaande sowieso geen punt meer — dan
-is het één aanvraag per gebruiker.
+Klopt dat, dan is het goed. Stuur het adres door, dan zet ik de app erop — dat
+kan zonder nieuwe versie in de App Store.
+
+Werkt iets niet, stuur dan één voorbeeldobject uit die lijst. Daaraan zie ik
+meteen welk veld mist.
