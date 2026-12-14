@@ -26,7 +26,7 @@ import { Colors, Spacing, BorderRadius, FontSize, Shadow } from '../../constants
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 // Zet op true om het kaartje op de detailpagina terug te zetten.
-const TOON_MINIKAART = false;
+const TOON_MINIKAART = true;
 
 export default function RestaurantDetailScreen() {
   // `id` is de slug van het restaurant. Dat heette ooit een nummer, vandaar de
