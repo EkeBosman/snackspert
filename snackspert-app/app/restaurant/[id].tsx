@@ -25,6 +25,9 @@ import { Colors, Spacing, BorderRadius, FontSize, Shadow } from '../../constants
 
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
+// Zet op true om het kaartje op de detailpagina terug te zetten.
+const TOON_MINIKAART = false;
+
 export default function RestaurantDetailScreen() {
   // `id` is de slug van het restaurant. Dat heette ooit een nummer, vandaar de
   // naam van het bestand; omdopen zou de route veranderen.
@@ -260,8 +263,12 @@ export default function RestaurantDetailScreen() {
             </TouchableOpacity>
           ) : null}
 
-          {/* Mini-kaart */}
-          {restaurant.latitude && restaurant.longitude && (
+          {/* Mini-kaart.
+              Tijdelijk uit: dit is een tweede kaart naast die op het
+              kaarttabblad, en het afbreken ervan bij het terugnavigeren is de
+              verdachte voor de app die vastloopt op de terugknop. Eén regel
+              terugzetten zodra we het zeker weten. */}
+          {TOON_MINIKAART && restaurant.latitude && restaurant.longitude && (
             <TouchableOpacity onPress={openMaps} activeOpacity={0.9}>
               <View style={styles.miniMapContainer}>
                 <MapView
