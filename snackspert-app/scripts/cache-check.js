@@ -38,15 +38,30 @@ const INTERESSANT = {
   'x-endurance-cache-level': 'Endurance/Bluehost',
 };
 
-async function meet(url, label) {
+// Na deze tijd stoppen we zelf. Zonder limiet blijft het script hangen op
+// precies de aanvraag die we aan het onderzoeken zijn, en dan zie je niets.
+const GEDULD_MS = 30000;
+
+async function meet(url) {
   const start = Date.now();
+  const ctrl = new AbortController();
+  const t = setTimeout(() => ctrl.abort(), GEDULD_MS);
   try {
-    const r = await fetch(url, { headers: { 'User-Agent': UA } });
+    const r = await fetch(url, { headers: { 'User-Agent': UA }, signal: ctrl.signal });
     const body = await r.text();
-    const duur = Date.now() - start;
-    return { ok: r.ok, status: r.status, duur, grootte: body.length, headers: r.headers, label };
+    return { ok: r.ok, status: r.status, duur: Date.now() - start, grootte: body.length, headers: r.headers };
   } catch (e) {
-    return { ok: false, status: 0, duur: Date.now() - start, fout: e.message, label };
+    const duur = Date.now() - start;
+    const opgegeven = e.name === 'AbortError' || /abort/i.test(e.message || '');
+    return {
+      ok: false,
+      status: 0,
+      duur,
+      opgegeven,
+      fout: opgegeven ? `geen antwoord binnen ${GEDULD_MS / 1000}s` : e.message,
+    };
+  } finally {
+    clearTimeout(t);
   }
 }
 
@@ -73,6 +88,9 @@ function toonHeaders(headers) {
     const eerste = await meet(url);
     if (!eerste.ok) {
       console.log(`\n    1e keer: MISLUKT na ${(eerste.duur / 1000).toFixed(1)}s — ${eerste.fout || 'HTTP ' + eerste.status}`);
+      if (eerste.opgegeven) {
+        console.log('    → dit is precies wat je nieuwe gebruikers overkomt.');
+      }
       continue;
     }
     console.log(`\n    1e keer: ${(eerste.duur / 1000).toFixed(1)}s   ${Math.round(eerste.grootte / 1024)} kB`);
