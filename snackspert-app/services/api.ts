@@ -239,8 +239,20 @@ export async function fetchRestaurantDetail(
     result.tekst = he.decode(rawText);
   }
 
-  // Sterren zoeken: strip tags (met spatie), zoek star-clusters
-  const textOnly = he.decode(html.replace(/<[^>]+>/g, ' '));
+  // Sterren zoeken.
+  //
+  // Hier stond `he.decode(html.replace(...))`: de hele pagina van zo'n 43 kB
+  // door een pure-JavaScript decoder halen om er een paar sterretjes in te
+  // vinden. Op een telefoon kost dat seconden, en al die tijd staat de app
+  // stil — je kunt dan niet terug, want navigeren heeft JavaScript nodig.
+  // Scrollen lijkt nog te werken omdat iOS dat zelf afhandelt.
+  //
+  // De sterren staan in de recensietekst, en die hebben we hierboven al. Die
+  // is een paar kilobyte. Decoderen is bovendien niet nodig: ⭐ en ★ zijn
+  // gewone tekens. Alleen ½ wordt soms als entiteit geschreven, dus die ene
+  // vervangen we.
+  const textOnly = (result.tekst || html.replace(/<[^>]+>/g, ' '))
+    .replace(/&frac12;/gi, '½');
   const ratings: number[] = [];
   const clusterPattern = /([⭐★]️?\s*){1,5}(½|1\/2)?/g;
   let clusterMatch;
