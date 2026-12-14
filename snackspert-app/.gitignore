@@ -25,3 +25,4 @@ scripts/sterren-dump.json
 .test-build/
 scripts/vestigingen-cache.json
 scripts/vestigingen.csv
+scripts/regio-telling.csv
