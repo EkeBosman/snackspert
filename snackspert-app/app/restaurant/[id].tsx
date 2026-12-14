@@ -9,7 +9,7 @@ import {
   TouchableOpacity,
   Dimensions,
 } from 'react-native';
-import { useLocalSearchParams, Stack } from 'expo-router';
+import { useLocalSearchParams, Stack, router } from 'expo-router';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
 import { Restaurant } from '../../types';
@@ -232,6 +232,21 @@ export default function RestaurantDetailScreen() {
 
         {/* Content */}
         <View style={styles.content}>
+          {/* Eigen terugknop, los van de balk bovenin.
+              Die balk en het veeggebaar reageren vanaf de tweede recensie niet
+              meer, terwijl de rest van de app gewoon werkt. Deze knop roept
+              dezelfde navigatie aan vanuit de pagina zelf — werkt hij wel, dan
+              ligt het aan de balk en niet aan het navigeren. */}
+          <TouchableOpacity
+            style={styles.terugKnop}
+            onPress={() => router.back()}
+            activeOpacity={0.7}
+            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+          >
+            <Ionicons name="chevron-back" size={18} color={Colors.primaryDark} />
+            <Text style={styles.terugTekst}>Terug naar de lijst</Text>
+          </TouchableOpacity>
+
           {/* Naam en beoordeling */}
           <Text style={styles.naam}>{restaurant.naam}</Text>
           <View style={styles.ratingRow}>
@@ -373,6 +388,20 @@ const styles = StyleSheet.create({
   },
   heroEmoji: {
     fontSize: 64,
+  },
+  terugKnop: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'flex-start',
+    gap: 2,
+    marginBottom: Spacing.md,
+    paddingVertical: Spacing.xs,
+    paddingRight: Spacing.sm,
+  },
+  terugTekst: {
+    fontSize: FontSize.md,
+    fontWeight: '600',
+    color: Colors.primaryDark,
   },
   content: {
     padding: Spacing.xl,
