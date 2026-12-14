@@ -33,6 +33,26 @@ async function saveIds(naam: string, ids: number[]): Promise<void> {
   }
 }
 
+const MIGRATIE_FILE = 'id-migratie.v1.json';
+
+/**
+ * Is de eenmalige omnummering van favorieten al gedaan?
+ *
+ * De id's kwamen eerst uit WordPress en komen nu uit de slug (zie utils/id.ts).
+ * Zonder omnummering zou iedereen zijn favorieten kwijtraken.
+ */
+export async function migratieGedaan(): Promise<boolean> {
+  try {
+    return getFile(MIGRATIE_FILE).exists;
+  } catch {
+    return false;
+  }
+}
+
+export async function markeerMigratie(): Promise<void> {
+  await saveIds(MIGRATIE_FILE, [1]);
+}
+
 const FAVORITES_FILE = 'favorites.v1.json';
 const VISITED_FILE = 'visited.v1.json';
 

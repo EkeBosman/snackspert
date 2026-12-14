@@ -13,6 +13,7 @@ import {
   VIJF_STERREN,
 } from '../services/lijst';
 import { loadCache, saveCache } from '../services/cache';
+import { slugId } from '../utils/id';
 import { meldFout } from '../services/foutmelding';
 
 interface RestaurantContextValue {
@@ -98,7 +99,9 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       const coord = index.coords.get(item.slug);
 
       return {
-        id: wp?.id ?? cached?.id ?? 0,
+        // Afgeleid van de slug, niet van WordPress: een mislukte aanvraag gaf
+        // iedereen id 0, en dan opende elke zaak dezelfde pagina.
+        id: slugId(item.slug),
         naam: item.naam || wp?.naam || cached?.naam || '',
         slug: item.slug,
         adres: item.adres,

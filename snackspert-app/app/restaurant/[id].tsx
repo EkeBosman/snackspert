@@ -17,6 +17,7 @@ import { fetchRestaurantDetail } from '../../services/api';
 import { StarRating } from '../../components/StarRating';
 import { useFavorites } from '../../contexts/FavoritesContext';
 import { useRestaurants } from '../../contexts/RestaurantContext';
+import { slugId } from '../../utils/id';
 import { openLink } from '../../constants/socials';
 import { useEngagement } from '../../contexts/EngagementContext';
 import { Colors, Spacing, BorderRadius, FontSize, Shadow } from '../../constants/theme';
@@ -24,14 +25,16 @@ import { Colors, Spacing, BorderRadius, FontSize, Shadow } from '../../constants
 const { width: SCREEN_WIDTH } = Dimensions.get('window');
 
 export default function RestaurantDetailScreen() {
-  const { id, lat, lng } = useLocalSearchParams<{ id: string; lat?: string; lng?: string }>();
+  // `id` is de slug van het restaurant. Dat heette ooit een nummer, vandaar de
+  // naam van het bestand; omdopen zou de route veranderen.
+  const { id: slug, lat, lng } = useLocalSearchParams<{ id: string; lat?: string; lng?: string }>();
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const { isFavorite, toggleFavorite, isVisited, toggleVisited } = useFavorites();
   const { markActie } = useEngagement();
   const { restaurants } = useRestaurants();
-  const restaurantId = parseInt(id!, 10);
+  const restaurantId = slugId(slug ?? '');
   const favoriet = isFavorite(restaurantId);
   const bezocht = isVisited(restaurantId);
 
@@ -44,13 +47,13 @@ export default function RestaurantDetailScreen() {
 
   // Wat de app al weet, staat er meteen: adres, foto, categorieen en dieten
   // komen uit de overzichtspagina en hoeven niet opnieuw opgehaald te worden.
-  const bekend = restaurants.find(r => r.id === restaurantId);
+  const bekend = restaurants.find(r => r.slug === slug);
 
   useEffect(() => {
     loadDetail();
     // Een recensie bekijken telt als betekenisvolle actie.
     markActie();
-  }, [id]);
+  }, [slug]);
 
   async function loadDetail() {
     if (bekend) {
@@ -61,35 +64,44 @@ export default function RestaurantDetailScreen() {
       setIsLoading(true);
     }
     try {
-      // Haal eerst de basis-URL op via de WP REST API
-      const controller = new AbortController();
-      const timer = setTimeout(() => controller.abort(), 15000);
-      let resp: Response;
-      try {
-        resp = await fetch(
-          `https://snackspert.nl/wp-json/wp/v2/restaurant/${id}`,
-          {
-            signal: controller.signal,
-            headers: {
-              'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
-            },
-          }
-        );
-      } finally {
-        clearTimeout(timer);
-      }
-      if (!resp.ok) throw new Error('Restaurant niet gevonden');
+      // Kent de app het restaurant al, dan hebben we de pagina-URL ook en is
+      // er niets op te zoeken. Dat scheelt een aanvraag — en juist die ging bij
+      // sommige gebruikers mis.
+      let paginaUrl = bekend?.paginaUrl ?? '';
 
-      const wpData = await resp.json();
-      const paginaUrl = wpData.link;
+      if (!paginaUrl) {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 15000);
+        let resp: Response;
+        try {
+          resp = await fetch(
+            `https://snackspert.nl/wp-json/wp/v2/restaurant?slug=${encodeURIComponent(slug!)}&_fields=slug,link`,
+            {
+              signal: controller.signal,
+              headers: {
+                'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+              },
+            }
+          );
+        } finally {
+          clearTimeout(timer);
+        }
+        if (!resp.ok) throw new Error('Restaurant niet gevonden');
+
+        // Op slug zoeken geeft een lijst terug; pak de eerste.
+        const gevonden = await resp.json();
+        paginaUrl = (Array.isArray(gevonden) ? gevonden[0] : gevonden)?.link ?? '';
+      }
+
+      if (!paginaUrl) throw new Error('Restaurant niet gevonden');
 
       // Scrape de detailpagina (met bekende coördinaten om geocoding te sparen)
       const detail = await fetchRestaurantDetail(paginaUrl, bekendeCoords);
 
       setRestaurant({
         id: restaurantId,
-        naam: detail.naam || bekend?.naam || wpData.title.rendered,
-        slug: wpData.slug,
+        naam: detail.naam || bekend?.naam || '',
+        slug: slug ?? '',
         adres: detail.adres || bekend?.adres || '',
         stad: detail.stad || bekend?.stad || '',
         land: bekend?.land || '',

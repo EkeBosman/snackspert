@@ -35,7 +35,8 @@ export function RestaurantCard({ restaurant, afstandKm }: RestaurantCardProps) {
     router.push({
       pathname: '/restaurant/[id]',
       params: {
-        id: restaurant.id.toString(),
+        // De slug, niet het nummer — zie utils/id.ts.
+        id: restaurant.slug,
         // Coördinaten meegeven zodat het detailscherm niet opnieuw hoeft te geocoderen.
         lat: restaurant.latitude?.toString() ?? '',
         lng: restaurant.longitude?.toString() ?? '',

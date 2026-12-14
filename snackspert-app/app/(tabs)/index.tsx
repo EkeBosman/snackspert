@@ -208,7 +208,9 @@ export default function MapScreen() {
     router.push({
       pathname: '/restaurant/[id]',
       params: {
-        id: restaurant.id.toString(),
+        // De slug, niet het nummer: die is altijd uniek en komt nooit uit een
+        // aanvraag die kan mislukken.
+        id: restaurant.slug,
         lat: restaurant.latitude?.toString() ?? '',
         lng: restaurant.longitude?.toString() ?? '',
       },

@@ -1,5 +1,14 @@
 import React, { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
-import { loadFavorites, saveFavorites, loadVisited, saveVisited } from '../services/favorites';
+import {
+  loadFavorites,
+  saveFavorites,
+  loadVisited,
+  saveVisited,
+  migratieGedaan,
+  markeerMigratie,
+} from '../services/favorites';
+import { loadCache } from '../services/cache';
+import { slugId } from '../utils/id';
 
 interface FavoritesContextValue {
   favorites: Set<number>;
@@ -22,10 +31,38 @@ export function FavoritesProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let geannuleerd = false;
     (async () => {
-      const [favIds, visIds] = await Promise.all([loadFavorites(), loadVisited()]);
+      const [favIds, visIds, alGedaan] = await Promise.all([
+        loadFavorites(),
+        loadVisited(),
+        migratieGedaan(),
+      ]);
       if (geannuleerd) return;
-      setFavorites(new Set(favIds));
-      setVisited(new Set(visIds));
+
+      let fav = favIds;
+      let vis = visIds;
+
+      // Eenmalig omnummeren: de id's kwamen uit WordPress en komen nu uit de
+      // slug. De cache bevat op dit moment nog de oude nummers én de slugs,
+      // dus daarmee is de vertaling te maken. Daarna niet meer nodig.
+      if (!alGedaan && (favIds.length > 0 || visIds.length > 0)) {
+        const cache = await loadCache();
+        if (geannuleerd) return;
+
+        if (cache) {
+          const vertaal = new Map<number, number>();
+          for (const r of cache.restaurants) {
+            if (r.id && r.slug) vertaal.set(r.id, slugId(r.slug));
+          }
+          const om = (ids: number[]) => ids.map(id => vertaal.get(id) ?? id);
+          fav = om(favIds);
+          vis = om(visIds);
+          await Promise.all([saveFavorites(fav), saveVisited(vis)]);
+        }
+      }
+      if (!alGedaan) await markeerMigratie();
+
+      setFavorites(new Set(fav));
+      setVisited(new Set(vis));
       geladen.current = true;
     })();
     return () => { geannuleerd = true; };
