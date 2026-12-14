@@ -19,6 +19,7 @@ import { useFavorites } from '../../contexts/FavoritesContext';
 import { useRestaurants } from '../../contexts/RestaurantContext';
 import { slugId } from '../../utils/id';
 import { openLink } from '../../constants/socials';
+import { USER_AGENT } from '../../services/api';
 import { useEngagement } from '../../contexts/EngagementContext';
 import { Colors, Spacing, BorderRadius, FontSize, Shadow } from '../../constants/theme';
 
@@ -79,7 +80,7 @@ export default function RestaurantDetailScreen() {
             {
               signal: controller.signal,
               headers: {
-                'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15',
+                'User-Agent': USER_AGENT,
               },
             }
           );

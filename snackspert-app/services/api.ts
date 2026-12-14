@@ -6,6 +6,21 @@ const API_URL = `${BASE_URL}/wp-json/wp/v2`;
 const FETCH_TIMEOUT = 15000;
 
 /**
+ * Hoe de app zich voorstelt aan snackspert.nl.
+ *
+ * Dit stond eerst op een verouderde Safari-string, zodat de app zich voordeed
+ * als een browser. Dat is precies wat de beveiliging van de site eruit gooide:
+ * die string staat op blokkeerlijsten, en Cloudflare gaf er "403 Request
+ * forbidden by administrative rules" op terug — op elk adres, binnen een
+ * fractie van een seconde. Elke andere waarde kwam er gewoon door, ook geen
+ * waarde.
+ *
+ * Eerlijk zijn is hier ook praktischer: zo is de app herkenbaar in je logs, en
+ * kun je hem bewust doorlaten in plaats van per ongeluk blokkeren.
+ */
+export const USER_AGENT = 'Snackspert-app/1.0 (+https://snackspert.nl)';
+
+/**
  * Fetch met timeout - voorkomt eindeloos wachten.
  */
 export async function fetchMetTimeout(url: string, timeout = FETCH_TIMEOUT): Promise<Response> {
@@ -15,7 +30,7 @@ export async function fetchMetTimeout(url: string, timeout = FETCH_TIMEOUT): Pro
     const resp = await fetch(url, {
       signal: controller.signal,
       headers: {
-        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1',
+        'User-Agent': USER_AGENT,
       },
     });
     return resp;
