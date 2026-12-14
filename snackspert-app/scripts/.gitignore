@@ -1,0 +1,21 @@
+# Door scripts gegenereerde bestanden.
+#
+# LET OP: zet dit soort regels NIET in de .gitignore van het project.
+# Dat bestand telt mee in de vingerafdruk waarmee expo-updates bepaalt of
+# een update bij een geinstalleerde app past. Een regel erbij verandert die
+# vingerafdruk, en dan weigert elke bestaande app voortaan je updates --
+# zonder foutmelding, want vanuit de app gezien is er gewoon niets nieuws.
+# Dat is precies wat er in oktober gebeurde: twee regels voor gegenereerde
+# CSV-bestanden sneden iedereen af van updates.
+#
+# Een .gitignore in een submap telt niet mee. Daarom staat dit hier.
+
+vestigingen-cache.json
+vestigingen.csv
+regio-telling.csv
+taxonomie-dump.json
+acf-dump.json
+fwp-json.json
+sterren-dump.json
+facetwp-dump.json
+burgers-nederland.csv
