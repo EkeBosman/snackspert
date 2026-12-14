@@ -23,9 +23,15 @@ export const USER_AGENT = 'Snackspert-app/1.0 (+https://snackspert.nl)';
 /**
  * Fetch met timeout - voorkomt eindeloos wachten.
  */
-export async function fetchMetTimeout(url: string, timeout = FETCH_TIMEOUT): Promise<Response> {
+export async function fetchMetTimeout(
+  url: string,
+  timeout = FETCH_TIMEOUT,
+  extern?: AbortSignal
+): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
+  // Zo kan de aanroeper ook zelf afbreken, bijvoorbeeld als het scherm sluit.
+  extern?.addEventListener('abort', () => controller.abort(), { once: true });
   try {
     const resp = await fetch(url, {
       signal: controller.signal,
@@ -181,10 +187,16 @@ function telSterren(tekst: string): { sterren: number; sterrenTekst: string } {
  */
 export async function fetchRestaurantDetail(
   url: string,
-  bestaandeCoords?: { lat: number; lng: number } | null
+  bestaandeCoords?: { lat: number; lng: number } | null,
+  signal?: AbortSignal
 ): Promise<Partial<Restaurant>> {
-  const resp = await fetchMetTimeout(url);
+  const resp = await fetchMetTimeout(url, FETCH_TIMEOUT, signal);
   const html = await resp.text();
+
+  // Is het scherm intussen gesloten, dan heeft ontleden geen zin meer. Die
+  // pagina is zo'n 43 kB, en dat verwerken blokkeert de hoofddraad — precies
+  // wat een terugtik laat vastlopen.
+  if (signal?.aborted) return {};
 
   // Simpele HTML-parsing zonder DOM (React Native heeft geen DOMParser)
   const result: Partial<Restaurant> = {};

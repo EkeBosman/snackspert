@@ -1,4 +1,4 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -50,17 +50,29 @@ export default function RestaurantDetailScreen() {
   // komen uit de overzichtspagina en hoeven niet opnieuw opgehaald te worden.
   const bekend = restaurants.find(r => r.slug === slug);
 
+  // Breek het ophalen af zodra het scherm sluit. Zonder dit liep het werk door
+  // nadat je op terug drukte, en dat hield de app seconden bezig.
+  const afbreker = useRef<AbortController | null>(null);
+
   useEffect(() => {
-    loadDetail();
+    afbreker.current = new AbortController();
+    loadDetail(afbreker.current.signal);
     // Een recensie bekijken telt als betekenisvolle actie.
     markActie();
+
+    return () => afbreker.current?.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
-  async function loadDetail() {
+  async function loadDetail(signal?: AbortSignal) {
     if (bekend) {
       setRestaurant(bekend);
-      // De recensietekst halen we nog op, maar het scherm is al gevuld.
       setIsLoading(false);
+
+      // Hebben we de recensie al, dan is er niets op te halen en niets te
+      // ontleden. Dat scheelt bij elk tweede bezoek een pagina van 43 kB en
+      // het verwerken daarvan op de hoofddraad.
+      if (bekend.tekst) return;
     } else {
       setIsLoading(true);
     }
@@ -72,6 +84,7 @@ export default function RestaurantDetailScreen() {
 
       if (!paginaUrl) {
         const controller = new AbortController();
+        signal?.addEventListener('abort', () => controller.abort(), { once: true });
         const timer = setTimeout(() => controller.abort(), 15000);
         let resp: Response;
         try {
@@ -97,7 +110,8 @@ export default function RestaurantDetailScreen() {
       if (!paginaUrl) throw new Error('Restaurant niet gevonden');
 
       // Scrape de detailpagina (met bekende coördinaten om geocoding te sparen)
-      const detail = await fetchRestaurantDetail(paginaUrl, bekendeCoords);
+      const detail = await fetchRestaurantDetail(paginaUrl, bekendeCoords, signal);
+      if (signal?.aborted) return;
 
       setRestaurant({
         id: restaurantId,
@@ -119,6 +133,8 @@ export default function RestaurantDetailScreen() {
         longitude: detail.longitude || bekend?.longitude || null,
       });
     } catch (e) {
+      // Afgebroken omdat het scherm sloot is geen fout.
+      if (signal?.aborted) return;
       // Staat er al iets op het scherm uit de geladen lijst, dan is een
       // mislukte ververs geen reden om een foutmelding te tonen.
       if (!bekend) setError(e instanceof Error ? e.message : 'Kon restaurant niet laden');
