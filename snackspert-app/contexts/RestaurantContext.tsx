@@ -522,26 +522,52 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     });
   }, [restaurants, filters]);
 
-  const value: RestaurantContextValue = {
-    restaurants,
-    filteredRestaurants,
-    isLoading,
-    isLoadingDetails,
-    termenLaden,
-    loadingProgress,
-    error,
-    filters,
-    setFilters,
-    toggleCategory,
-    toggleDieet,
-    setZoekterm,
-    setLocatie,
-    setMinimumSterren,
-    beschikbareCategorieen,
-    beschikbareDieten,
-    beschikbareSteden,
-    refresh,
-  };
+  // In een useMemo: zonder dit krijgt elke consument een nieuw object bij
+  // elke render van deze provider, en die rendert tijdens het laden van de
+  // categorieën elke anderhalve seconde. Dan hertekent ook het detailscherm
+  // steeds opnieuw, en zet het telkens opnieuw zijn titel en terugknop.
+  const value: RestaurantContextValue = useMemo(
+    () => ({
+      restaurants,
+      filteredRestaurants,
+      isLoading,
+      isLoadingDetails,
+      termenLaden,
+      loadingProgress,
+      error,
+      filters,
+      setFilters,
+      toggleCategory,
+      toggleDieet,
+      setZoekterm,
+      setLocatie,
+      setMinimumSterren,
+      beschikbareCategorieen,
+      beschikbareDieten,
+      beschikbareSteden,
+      refresh,
+    }),
+    [
+      restaurants,
+      filteredRestaurants,
+      isLoading,
+      isLoadingDetails,
+      termenLaden,
+      loadingProgress,
+      error,
+      filters,
+      setFilters,
+      toggleCategory,
+      toggleDieet,
+      setZoekterm,
+      setLocatie,
+      setMinimumSterren,
+      beschikbareCategorieen,
+      beschikbareDieten,
+      beschikbareSteden,
+      refresh,
+    ]
+  );
 
   return (
     <RestaurantContext.Provider value={value}>

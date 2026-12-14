@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -51,7 +51,7 @@ export default function RestaurantDetailScreen() {
 
   // Wat de app al weet, staat er meteen: adres, foto, categorieen en dieten
   // komen uit de overzichtspagina en hoeven niet opnieuw opgehaald te worden.
-  const bekend = restaurants.find(r => r.slug === slug);
+  const bekend = useMemo(() => restaurants.find(r => r.slug === slug), [restaurants, slug]);
 
   // Breek het ophalen af zodra het scherm sluit. Zonder dit liep het werk door
   // nadat je op terug drukte, en dat hield de app seconden bezig.
@@ -146,6 +146,12 @@ export default function RestaurantDetailScreen() {
     }
   }
 
+  // Alleen opnieuw als de naam echt verandert.
+  const schermOpties = useMemo(
+    () => ({ title: restaurant?.naam ?? 'Restaurant', headerBackTitle: 'Terug' }),
+    [restaurant?.naam]
+  );
+
   const openMaps = () => {
     // Zoek op naam + adres zodat Google Maps de echte zaak-vermelding toont
     // (met openingstijden/reviews); val terug op kale coördinaten.
@@ -179,12 +185,9 @@ export default function RestaurantDetailScreen() {
 
   return (
     <>
-      <Stack.Screen
-        options={{
-          title: restaurant.naam,
-          headerBackTitle: 'Terug',
-        }}
-      />
+      {/* Vastgehouden: anders zet elke hertekening opnieuw de schermopties,
+          en daar kan de navigatiestapel op vastlopen. */}
+      <Stack.Screen options={schermOpties} />
       <ScrollView style={styles.container} bounces={false}>
         {/* Hero afbeelding met favoriet/geweest-knoppen */}
         <View>
