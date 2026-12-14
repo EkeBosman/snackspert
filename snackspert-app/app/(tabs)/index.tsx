@@ -104,6 +104,7 @@ export default function MapScreen() {
     filteredRestaurants,
     isLoading,
     isLoadingDetails,
+    termenLaden,
     loadingProgress,
     error,
     filters,
@@ -286,9 +287,10 @@ export default function MapScreen() {
         )}
       </View>
 
-      {isLoadingDetails && filters.minimumSterren > 0 && (
+      {(isLoadingDetails && filters.minimumSterren > 0) ||
+        (termenLaden && (filters.categorieen.length > 0 || filters.dieten.length > 0)) && (
         <Text style={styles.filterWaarschuwing}>
-          Nog niet alle beoordelingen zijn ingeladen — er komen nog pins bij.
+          Nog niet alles is ingeladen — er komen nog pins bij.
         </Text>
       )}
 

@@ -60,12 +60,12 @@ export interface SiteIndex {
   coords: Map<string, { lat: number; lng: number }>;
   categorieen: TermOptie[];
   dieten: TermOptie[];
-  /** Per restaurant-slug de labels die erbij horen. */
-  categorieenPerSlug: Map<string, string[]>;
-  dietenPerSlug: Map<string, string[]>;
-  /** Restaurants in de categorie "5 sterren" — daarmee weten we hun score al. */
-  vijfSterrenSlugs: Set<string>;
 }
+
+export type TermParam = '_category' | '_diet';
+
+/** De slug van de categorie die eigenlijk een beoordeling is. */
+export const VIJF_STERREN = VIJF_STERREN_SLUG;
 
 /* ───────────────────────── HTML uitlezen ───────────────────────── */
 
@@ -329,22 +329,23 @@ async function haalVolledigeLijst(filter: string): Promise<string[]> {
         return '';
       }
     }),
-    4
+    // Twee tegelijk. Meer ziet er voor een firewall uit als scrapen, en dat is
+    // precies waar de 403's vandaan kwamen.
+    2
   );
 
   return paginas.concat(rest.filter(Boolean));
 }
 
 /**
- * Haal in één keer alles op wat de app nodig heeft behalve de sterren:
- * alle restaurants met adres en foto, hun coördinaten, en per restaurant de
- * categorieën en diëten.
+ * Alles waarmee de app kan starten: de restaurants met adres en foto, hun
+ * coördinaten, en welke filters er bestaan.
  *
- * @param onProgress  Wordt aangeroepen met het aantal afgeronde verzoeken.
+ * Welke restaurants in welke categorie zitten hoort hier NIET bij. Dat zijn
+ * ruim twintig extra aanvragen waar de meeste gebruikers er nul van nodig
+ * hebben; die worden apart opgehaald met fetchTermLeden().
  */
-export async function fetchSiteIndex(
-  onProgress?: (gereed: number, totaal: number) => void
-): Promise<SiteIndex> {
+export async function fetchSiteIndex(): Promise<SiteIndex> {
   // Stap 1: de ongefilterde pagina. Hier staan de filteropties in; die hebben we
   // nodig om te weten welke categorieën er zijn. We vragen meteen alles op, dan
   // komen de restaurants, hun adressen en de kaartdata in hetzelfde antwoord.
@@ -374,62 +375,25 @@ export async function fetchSiteIndex(
   // sterrenfilter, niet bij de categorieën.
   const categorieen = alleCategorieen.filter(o => o.slug !== VIJF_STERREN_SLUG);
 
-  // Stap 2: per term opvragen wie erin zit. Eén verzoek per categorie en per
-  // dieet, met een pool zodat we de server niet overvragen.
-  const termen: Array<{ param: '_category' | '_diet'; optie: TermOptie }> = [
-    ...alleCategorieen.map(optie => ({ param: '_category' as const, optie })),
-    ...dieten.map(optie => ({ param: '_diet' as const, optie })),
-  ];
+  return { items, coords, categorieen, dieten };
+}
 
-  let gereed = 0;
-  const totaal = termen.length;
-  onProgress?.(0, totaal);
-
-  const resultaten = await metPool(
-    termen.map(({ param, optie }) => async () => {
-      try {
-        const paginas = await haalVolledigeLijst(
-          `${param}=${encodeURIComponent(optie.slug)}`
-        );
-        return { param, optie, slugs: paginas.flatMap(parseSlugs) };
-      } catch {
-        // Eén mislukte categorie mag de rest niet meesleuren; die blijft dan
-        // gewoon leeg en vult zich bij de volgende ververs.
-        return { param, optie, slugs: [] as string[] };
-      } finally {
-        onProgress?.(++gereed, totaal);
-      }
-    }),
-    6
-  );
-
-  const categorieenPerSlug = new Map<string, string[]>();
-  const dietenPerSlug = new Map<string, string[]>();
-  const vijfSterrenSlugs = new Set<string>();
-
-  for (const { param, optie, slugs } of resultaten) {
-    if (optie.slug === VIJF_STERREN_SLUG) {
-      for (const s of slugs) vijfSterrenSlugs.add(s);
-      continue;
-    }
-    const doel = param === '_diet' ? dietenPerSlug : categorieenPerSlug;
-    for (const s of slugs) {
-      const lijst = doel.get(s);
-      if (lijst) {
-        if (!lijst.includes(optie.label)) lijst.push(optie.label);
-      } else {
-        doel.set(s, [optie.label]);
-      }
-    }
-  }
-
-  return {
-    items,
-    coords,
-    categorieen,
-    dieten,
-    categorieenPerSlug,
-    dietenPerSlug,
-    vijfSterrenSlugs,
-  };
+/**
+ * Welke restaurants zitten in één categorie of dieet?
+ *
+ * Bewust per term, en bewust niet allemaal bij het opstarten. Dat deed de app
+ * eerst wel: ruim twintig zware aanvragen tegelijk, goed voor zo'n 6 MB HTML
+ * die vervolgens in één keer ontleed werd. Dat leverde twee problemen op die
+ * beide in Sentry terechtkwamen — de beveiliging van de site herkende het
+ * patroon als scrapen en gaf 403, en het ontleden blokkeerde het scherm tot
+ * een halve minuut.
+ *
+ * Nu wordt een term pas opgehaald als hij nodig is, en verder rustig op de
+ * achtergrond.
+ */
+export async function fetchTermLeden(param: TermParam, slug: string): Promise<string[]> {
+  const paginas = await haalVolledigeLijst(`${param}=${encodeURIComponent(slug)}`);
+  const uit = new Set<string>();
+  for (const html of paginas) for (const s of parseSlugs(html)) uit.add(s);
+  return Array.from(uit);
 }

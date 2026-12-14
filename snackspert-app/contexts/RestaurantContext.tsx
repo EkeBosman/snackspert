@@ -4,7 +4,14 @@ import {
   fetchAlleRestaurants,
   fetchRestaurantDetail,
 } from '../services/api';
-import { fetchSiteIndex, SiteIndex, TermOptie } from '../services/lijst';
+import {
+  fetchSiteIndex,
+  fetchTermLeden,
+  SiteIndex,
+  TermOptie,
+  TermParam,
+  VIJF_STERREN,
+} from '../services/lijst';
 import { loadCache, saveCache } from '../services/cache';
 import { meldFout } from '../services/foutmelding';
 
@@ -13,6 +20,8 @@ interface RestaurantContextValue {
   filteredRestaurants: Restaurant[];
   isLoading: boolean;
   isLoadingDetails: boolean;
+  /** De categorieën/diëten worden nog opgehaald; filters zijn nog onvolledig. */
+  termenLaden: boolean;
   loadingProgress: { loaded: number; total: number };
   error: string | null;
   filters: FilterState;
@@ -29,6 +38,14 @@ interface RestaurantContextValue {
 }
 
 const RestaurantContext = createContext<RestaurantContextValue | null>(null);
+
+// Pauze tussen twee term-aanvragen. Twintig termen achter elkaar zonder pauze
+// is precies het patroon dat de beveiliging van de site als scrapen zag.
+const TERM_PAUZE_MS = 1500;
+
+// Zijn de categorieën recenter dan dit, dan hoeven ze niet opnieuw. Ze
+// veranderen zelden, en elke ververs is twintig aanvragen.
+const TERMEN_VERS_MS = 24 * 60 * 60 * 1000;
 
 const LEGE_FILTERS: FilterState = {
   categorieen: [],
@@ -52,13 +69,23 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
   const stopBackgroundRef = useRef(false);
   const [filters, setFilters] = useState<FilterState>(LEGE_FILTERS);
 
+  // Wachtrij voor het ophalen van categorieën en diëten, één voor één.
+  const termWachtrij = useRef<Array<{ param: TermParam; optie: TermOptie }>>([]);
+  const termGeladen = useRef(new Set<string>());
+  const termBezig = useRef(false);
+  const [termenLaden, setTermenLaden] = useState(false);
+  // De laatst bekende lijst, zodat de achtergrondlader hem kan opslaan zonder
+  // zichzelf opnieuw te laten opbouwen.
+  const allRef = useRef<Restaurant[]>([]);
+
   /**
    * Zet de overzichtsgegevens om in een volledige restaurantlijst, met
    * hergebruik van wat er al in de cache staat.
    *
-   * Uit de index komen adres, stad, land, foto, coördinaten, categorieën en
-   * diëten. Uit de cache komen de sterren en de recensietekst, want die zijn
-   * alleen door de recensiepagina te lezen.
+   * Uit de index komen adres, stad, land, foto en coördinaten. Uit de cache
+   * komen de sterren, de recensietekst en de categorieën: de eerste twee zijn
+   * alleen uit de recensiepagina te halen, de laatste worden apart opgehaald
+   * (zie vulTermenAan).
    */
   const bouwLijst = useCallback((
     index: SiteIndex,
@@ -70,16 +97,6 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       const wp = idsPerSlug.get(item.slug);
       const coord = index.coords.get(item.slug);
 
-      let sterren = cached?.sterren ?? 0;
-      let sterrenTekst = cached?.sterrenTekst ?? '';
-      // De site heeft een categorie "5 sterren". Zit een restaurant daarin, dan
-      // weten we zijn beoordeling al zonder de recensie te lezen — dat scheelt
-      // ruim honderd pagina's ophalen.
-      if (sterren === 0 && index.vijfSterrenSlugs.has(item.slug)) {
-        sterren = 5;
-        sterrenTekst = '⭐⭐⭐⭐⭐';
-      }
-
       return {
         id: wp?.id ?? cached?.id ?? 0,
         naam: item.naam || wp?.naam || cached?.naam || '',
@@ -88,17 +105,81 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
         stad: item.stad,
         land: item.land,
         tekst: cached?.tekst ?? '',
-        sterren,
-        sterrenTekst,
+        sterren: cached?.sterren ?? 0,
+        sterrenTekst: cached?.sterrenTekst ?? '',
         afbeeldingUrl: item.afbeeldingUrl || wp?.afbeeldingUrl || cached?.afbeeldingUrl || '',
         paginaUrl: item.paginaUrl || wp?.paginaUrl || cached?.paginaUrl || '',
-        categorieen: index.categorieenPerSlug.get(item.slug) ?? [],
-        dieten: index.dietenPerSlug.get(item.slug) ?? [],
+        // Wat de cache al wist blijft staan; nieuwe termen komen er op de
+        // achtergrond bij.
+        categorieen: cached?.categorieen ?? [],
+        dieten: cached?.dieten ?? [],
         latitude: coord?.lat ?? cached?.latitude ?? null,
         longitude: coord?.lng ?? cached?.longitude ?? null,
       };
     });
   }, []);
+
+  /** Zet de leden van één term op de restaurants waar ze bij horen. */
+  const pasTermToe = useCallback((param: TermParam, optie: TermOptie, slugs: string[]) => {
+    const leden = new Set(slugs);
+    setRestaurants(vorige => {
+      const nieuw = vorige.map(r => {
+        if (!leden.has(r.slug)) return r;
+
+        // "5 sterren" is geen keuken maar een beoordeling. Zit een restaurant
+        // erin, dan kennen we zijn score zonder de recensie te lezen.
+        if (optie.slug === VIJF_STERREN) {
+          return r.sterren === 0 ? { ...r, sterren: 5, sterrenTekst: '⭐⭐⭐⭐⭐' } : r;
+        }
+
+        const veld = param === '_diet' ? 'dieten' : 'categorieen';
+        const huidig = r[veld] ?? [];
+        return huidig.includes(optie.label) ? r : { ...r, [veld]: [...huidig, optie.label] };
+      });
+      allRef.current = nieuw;
+      return nieuw;
+    });
+  }, []);
+
+  /**
+   * Werk de wachtrij af: één term tegelijk, met een pauze ertussen.
+   *
+   * Niet parallel en niet bij het opstarten. De app haalde eerst alle termen
+   * tegelijk op — ruim twintig zware aanvragen, zo'n 6 MB HTML — en dat leverde
+   * twee problemen op: de beveiliging van de site gaf 403 omdat het op scrapen
+   * leek, en het ontleden blokkeerde het scherm tot een halve minuut.
+   */
+  const verwerkTermen = useCallback(async () => {
+    if (termBezig.current) return;
+    termBezig.current = true;
+    setTermenLaden(true);
+
+    try {
+      while (termWachtrij.current.length > 0 && !stopBackgroundRef.current) {
+        const volgende = termWachtrij.current.shift();
+        if (!volgende) break;
+
+        const sleutel = `${volgende.param}:${volgende.optie.slug}`;
+        if (termGeladen.current.has(sleutel)) continue;
+
+        try {
+          const slugs = await fetchTermLeden(volgende.param, volgende.optie.slug);
+          termGeladen.current.add(sleutel);
+          pasTermToe(volgende.param, volgende.optie, slugs);
+        } catch {
+          // Eén mislukte term mag de rest niet ophouden; bij de volgende
+          // ververs komt hij opnieuw langs.
+        }
+
+        if (termWachtrij.current.length > 0) {
+          await new Promise(res => setTimeout(res, TERM_PAUZE_MS));
+        }
+      }
+    } finally {
+      termBezig.current = false;
+      setTermenLaden(false);
+    }
+  }, [pasTermToe]);
 
   /**
    * Kernlogica.
@@ -114,7 +195,8 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
    */
   const loadRestaurants = useCallback(async (
     cachedBySlug: Map<string, Restaurant>,
-    forceRescrape = false
+    forceRescrape = false,
+    cacheOuderdomMs: number | null = null
   ) => {
     setError(null);
     stopBackgroundRef.current = false;
@@ -131,9 +213,7 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       // coördinaten en alle categorieën/diëten) plus de REST-lijst voor de
       // post-id's. Allebei tegelijk.
       const [index, summaries] = await Promise.all([
-        fetchSiteIndex((gereed, totaal) => {
-          if (!heeftCache) setLoadingProgress({ loaded: gereed, total: totaal });
-        }),
+        fetchSiteIndex(),
         // De id's zijn een nette-maar-niet-essentiële toevoeging; valt dit om,
         // dan werkt de app verder op de slug.
         fetchAlleRestaurants().catch(() => []),
@@ -155,15 +235,40 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
         setTermen({ categorieen: index.categorieen, dieten: index.dieten });
       }
 
+      // De categorie "5 sterren" zit niet in het filtermenu maar levert wel
+      // meteen de beoordeling van ruim honderd zaken op, dus die voorop.
+      const alleTermen: Array<{ param: TermParam; optie: TermOptie }> = [
+        { param: '_category', optie: { slug: VIJF_STERREN, label: '5 sterren' } },
+        ...index.dieten.map(optie => ({ param: '_diet' as TermParam, optie })),
+        ...index.categorieen.map(optie => ({ param: '_category' as TermParam, optie })),
+      ];
+
       const idsPerSlug = new Map(summaries.map(s => [s.slug, s]));
       const all = bouwLijst(index, idsPerSlug, cachedBySlug);
 
+      allRef.current = all;
       setRestaurants(all);
       setIsLoading(false);
 
-      // De app is nu volledig bruikbaar: kaart, lijst, zoeken en alle filters.
-      // Vanaf hier gaat het alleen nog om de sterren.
+      // De app is nu bruikbaar: kaart, lijst, zoeken en locatie.
       await saveCache(all);
+
+      // Categorieën en diëten op de achtergrond. Had de cache ze recent nog,
+      // dan slaan we dat over — ze veranderen zelden, en elke ronde is twintig
+      // aanvragen op de site.
+      const termenVers =
+        !forceRescrape &&
+        cacheOuderdomMs !== null &&
+        cacheOuderdomMs < TERMEN_VERS_MS &&
+        all.some(r => r.categorieen.length > 0);
+
+      if (termenVers) {
+        for (const t of alleTermen) termGeladen.current.add(`${t.param}:${t.optie.slug}`);
+      } else {
+        termGeladen.current = new Set();
+        termWachtrij.current = alleTermen;
+        void verwerkTermen().then(() => saveCache(allRef.current));
+      }
 
       const indexBySlug = new Map(all.map((r, i) => [r.slug, i]));
 
@@ -262,13 +367,16 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       if (geannuleerd) return;
 
       let cachedBySlug = new Map<string, Restaurant>();
+      let ouderdom: number | null = null;
       if (cache) {
+        allRef.current = cache.restaurants;
         setRestaurants(cache.restaurants);
         setIsLoading(false);
         cachedBySlug = new Map(cache.restaurants.map(r => [r.slug, r]));
+        ouderdom = Date.now() - cache.timestamp;
       }
 
-      loadRestaurants(cachedBySlug);
+      loadRestaurants(cachedBySlug, false, ouderdom);
     })();
 
     return () => {
@@ -283,6 +391,35 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     const huidigBySlug = new Map(restaurants.map(r => [r.slug, r]));
     loadRestaurants(huidigBySlug, true);
   }, [restaurants, loadRestaurants]);
+
+  /**
+   * Kiest iemand een filter waarvan de leden nog niet opgehaald zijn, dan gaat
+   * die term voorop in de wachtrij. Anders zou je tot een minuut moeten wachten
+   * tot hij vanzelf aan de beurt is.
+   */
+  const filterSleutel = `${filters.categorieen.join('|')}#${filters.dieten.join('|')}`;
+  useEffect(() => {
+    const gewenst: Array<{ param: TermParam; optie: TermOptie }> = [];
+
+    const zoek = (label: string, lijst: TermOptie[], param: TermParam) => {
+      const optie = lijst.find(t => t.label === label);
+      if (optie && !termGeladen.current.has(`${param}:${optie.slug}`)) {
+        gewenst.push({ param, optie });
+      }
+    };
+    for (const label of filters.categorieen) zoek(label, termen.categorieen, '_category');
+    for (const label of filters.dieten) zoek(label, termen.dieten, '_diet');
+
+    if (gewenst.length === 0) return;
+
+    const voorop = new Set(gewenst.map(t => `${t.param}:${t.optie.slug}`));
+    termWachtrij.current = [
+      ...gewenst,
+      ...termWachtrij.current.filter(t => !voorop.has(`${t.param}:${t.optie.slug}`)),
+    ];
+    void verwerkTermen();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterSleutel, termen]);
 
   const toggleCategory = useCallback((category: string) => {
     setFilters(prev => ({
@@ -387,6 +524,7 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     filteredRestaurants,
     isLoading,
     isLoadingDetails,
+    termenLaden,
     loadingProgress,
     error,
     filters,
