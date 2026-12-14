@@ -1,11 +1,17 @@
 /**
  * Test de omzetting van het endpoint-antwoord tegen een echt antwoord.
  *
- * Geef het pad naar een opgeslagen antwoord mee:
- *   npm run test:endpoint -- ~/Downloads/snackspert-app.json
+ * Draaien — bewust niet via een npm-script: het "scripts"-blok in package.json
+ * telt mee in de vingerafdruk van expo-updates, en een regel erbij betekent dat
+ * geen enkele geïnstalleerde app je updates nog accepteert.
  *
- * Of haal het rechtstreeks op:
- *   npm run test:endpoint -- https://snackspert.nl/wp-json/snackspert/v1/app
+ *   npx tsc --project scripts/tsconfig.endpoint.json \
+ *     && node .test-build/scripts/test-endpoint.js https://snackspert.nl/wp-json/snackspert/v1/app
+ *
+ * Een opgeslagen antwoord kan ook:
+ *
+ *   npx tsc --project scripts/tsconfig.endpoint.json \
+ *     && node .test-build/scripts/test-endpoint.js ~/Downloads/snackspert-app.json
  */
 
 import { readFileSync } from 'fs';

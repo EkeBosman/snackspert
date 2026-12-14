@@ -29,6 +29,44 @@ const APP_JSON = path.join(__dirname, '..', 'app.json');
 const LIVE_VERSIE = '1.0.0';
 const BRANCH = 'production';
 
+/**
+ * De vingerafdruk van de app die nu in de App Store staat.
+ *
+ * Komt die van dit project daar niet mee overeen, dan weigert elke
+ * geïnstalleerde app de update — zonder foutmelding, want vanuit de app gezien
+ * is er niets nieuws. Dat is twee keer gebeurd: één keer door een regel in
+ * .gitignore, één keer door een script in package.json. Allebei tellen ze mee.
+ *
+ * Daarom controleert dit script het vooraf in plaats van achteraf te
+ * ontdekken dat er niets is aangekomen.
+ *
+ * Bij een nieuwe versie in de App Store moet deze waarde mee veranderen; je
+ * vindt hem in de bouwuitvoer en in Sentry onder expo.updates.runtime_version.
+ */
+const LIVE_VINGERAFDRUK = '973b081b49e5d004faf5ceae0e1c9ee7a50eb825';
+
+/** Wat telt er mee in die vingerafdruk — handig bij een mismatch. */
+const TELT_MEE = [
+  '.gitignore in de projectmap',
+  'het "scripts"-blok in package.json',
+  'app.json (inclusief version en extra)',
+  'eas.json',
+  'het icoon en de splash-afbeelding',
+  'toegevoegde of bijgewerkte native pakketten',
+];
+
+function vingerafdruk() {
+  const r = spawnSync('npx', ['expo-updates', 'fingerprint:generate', '--platform', 'ios'], {
+    encoding: 'utf8',
+  });
+  if (r.status !== 0) return null;
+  try {
+    return JSON.parse(r.stdout).hash;
+  } catch {
+    return null;
+  }
+}
+
 function lees() {
   return JSON.parse(fs.readFileSync(APP_JSON, 'utf8'));
 }
@@ -63,9 +101,26 @@ const herstel = () => {
 process.on('SIGINT', () => { herstel(); process.exit(130); });
 process.on('SIGTERM', () => { herstel(); process.exit(143); });
 
-try {
+function publiceer() {
   console.log(`Versie tijdelijk van ${oorspronkelijk} naar ${LIVE_VERSIE} ...`);
   zetVersie(LIVE_VERSIE);
+
+  const huidig = vingerafdruk();
+  if (huidig && huidig !== LIVE_VINGERAFDRUK) {
+    console.error('\n⛔ Gestopt: deze update zou niet aankomen.\n');
+    console.error(`   verwacht : ${LIVE_VINGERAFDRUK}`);
+    console.error(`   nu       : ${huidig}\n`);
+    console.error('   Er is iets gewijzigd dat meetelt in de vingerafdruk, en dan');
+    console.error('   weigert elke geïnstalleerde app de update. Meestal een van deze:\n');
+    for (const t of TELT_MEE) console.error(`     - ${t}`);
+    console.error('\n   Draai dit terug, of werk LIVE_VINGERAFDRUK bij als er een');
+    console.error('   nieuwe versie in de App Store staat.\n');
+    process.exitCode = 1;
+    return;
+  }
+  if (!huidig) {
+    console.log('(vingerafdruk niet te bepalen — controleer na afloop zelf of hij aankomt)');
+  }
 
   console.log(`Publiceren naar branch "${BRANCH}" ...\n`);
   const r = spawnSync(
@@ -81,6 +136,10 @@ try {
     console.log('\n✅ Verstuurd naar de mensen die de app al hebben.');
     console.log('   Zij krijgen hem bij hun volgende start (soms pas bij de tweede).');
   }
+}
+
+try {
+  publiceer();
 } finally {
   herstel();
 }
