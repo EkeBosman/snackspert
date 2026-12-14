@@ -31,9 +31,10 @@ const LIJST_URL = `${BASE_URL}/restaurants/`;
 // om te voltooien. haalVolledigeLijst() controleert alsnog of het compleet is.
 const ALLES_PER_PAGINA = 200;
 
-// De overzichtspagina met alles erop is een paar honderd kilobyte, dus hier mag
-// het wat langer duren dan bij een gewone API-call.
-const LIJST_TIMEOUT = 30000;
+// Een pagina van 200 is klein genoeg om snel te komen. Dertig seconden was
+// ingesteld toen we alles in één keer opvroegen; met drie pogingen erachter
+// staat een gebruiker dan anderhalve minuut naar een laadscherm te kijken.
+const LIJST_TIMEOUT = 15000;
 
 /** De categorie die eigenlijk een beoordeling is: die hoort bij het sterrenfilter. */
 const VIJF_STERREN_SLUG = '5-sterren';

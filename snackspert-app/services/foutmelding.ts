@@ -47,6 +47,19 @@ function isVerbindingsruis(bericht: string): boolean {
   return VERBINDINGSRUIS.some((p) => p.test(bericht));
 }
 
+/**
+ * Hoe lang een mislukt verzoek mag duren voordat het geen verbindingsprobleem
+ * meer is.
+ *
+ * Een toestel zonder bereik faalt vrijwel meteen: de naam wordt niet opgelost
+ * of de verbinding komt niet tot stand. Blijft een verzoek eerst tientallen
+ * seconden hangen en sneuvelt het dan, dan is er wél verbinding en ligt het
+ * aan de andere kant. Dat is precies hoe we erachter kwamen dat de
+ * overzichtspagina met te veel resultaten tegelijk omviel — een melding die
+ * met alleen een tekstfilter was weggegooid.
+ */
+const TRAAG_MS = 5000;
+
 export const FOUTMELDING_AAN = DSN.length > 0;
 
 let gestart = false;
@@ -74,8 +87,11 @@ export function startFoutmelding(): void {
       delete event.user;
       delete event.server_name;
 
-      // Ook fouten die Sentry zelf oppikt langs deze zeef halen, niet alleen
-      // de meldingen die wij met meldFout() sturen.
+      // Hebben we hem zelf gestuurd, dan is er bij meldFout() al gewogen of
+      // hij de moeite waard is. Niet nog een keer wegfilteren.
+      if (event.tags?.waar) return event;
+
+      // Fouten die Sentry zelf oppikt gaan wel langs de zeef.
       const bericht = [
         event.message,
         ...(event.exception?.values || []).map((v) => `${v.type}: ${v.value}`),
@@ -100,7 +116,14 @@ export function meldFout(fout: unknown, waar: string, extra?: Record<string, unk
   if (!FOUTMELDING_AAN) return;
 
   const fouting = fout instanceof Error ? fout : new Error(String(fout));
-  if (isVerbindingsruis(`${fouting.name}: ${fouting.message}`)) return;
+
+  // Geef je duurMs mee, dan telt die zwaarder dan de tekst: een verzoek dat
+  // eerst lang bleef hangen wordt altijd gemeld, ook als het "Network request
+  // failed" heet.
+  const duur = typeof extra?.duurMs === 'number' ? extra.duurMs : null;
+  const traag = duur !== null && duur >= TRAAG_MS;
+
+  if (!traag && isVerbindingsruis(`${fouting.name}: ${fouting.message}`)) return;
 
   Sentry.captureException(fouting, { tags: { waar }, extra });
 }

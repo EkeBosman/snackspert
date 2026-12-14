@@ -119,6 +119,7 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     setError(null);
     stopBackgroundRef.current = false;
 
+    const begonnenOp = Date.now();
     const heeftCache = cachedBySlug.size > 0;
     if (!heeftCache) {
       setIsLoading(true);
@@ -239,7 +240,9 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     } catch (e) {
       // Hier komt alleen een echte storing terecht: losse pagina's die mislukken
       // worden per stuk opgevangen. Dit wil je dus weten.
-      meldFout(e, 'restaurants-laden', { heeftCache });
+      // duurMs erbij: zo is in de melding te zien of het verzoek meteen
+      // sneuvelde (geen bereik) of eerst lang bleef hangen (de server).
+      meldFout(e, 'restaurants-laden', { heeftCache, duurMs: Date.now() - begonnenOp });
       // De technische reden gaat naar Sentry; de gebruiker heeft daar niets
       // aan. "Overzichtspagina gaf 504" zegt hem niets, en suggereert dat hij
       // iets fout deed.
