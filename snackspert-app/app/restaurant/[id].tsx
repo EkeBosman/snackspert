@@ -12,6 +12,7 @@ import {
 import { useLocalSearchParams, Stack, router } from 'expo-router';
 import MapView, { Marker, PROVIDER_GOOGLE } from 'react-native-maps';
 import { Ionicons } from '@expo/vector-icons';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Restaurant } from '../../types';
 import { fetchRestaurantDetail } from '../../services/api';
 import { StarRating } from '../../components/StarRating';
@@ -35,6 +36,7 @@ export default function RestaurantDetailScreen() {
   const [restaurant, setRestaurant] = useState<Restaurant | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const insets = useSafeAreaInsets();
   const { isFavorite, toggleFavorite, isVisited, toggleVisited } = useFavorites();
   const { markActie } = useEngagement();
   const { restaurants } = useRestaurants();
@@ -148,8 +150,12 @@ export default function RestaurantDetailScreen() {
 
   // Alleen opnieuw als de naam echt verandert.
   const schermOpties = useMemo(
-    () => ({ title: restaurant?.naam ?? 'Restaurant', headerBackTitle: 'Terug' }),
-    [restaurant?.naam]
+    // Balk uit. Vanaf de tweede recensie gaf die geen aanrakingen meer door:
+    // de terugknop en het veeggebaar deden niets, terwijl dezelfde navigatie
+    // vanuit de pagina zelf wél werkte. Een eigen knop op de foto doet
+    // hetzelfde en is niet afhankelijk van dat gedrag.
+    () => ({ headerShown: false }),
+    []
   );
 
   const openMaps = () => {
@@ -202,7 +208,20 @@ export default function RestaurantDetailScreen() {
               <Text style={styles.heroEmoji}>🍟</Text>
             </View>
           )}
-          <View style={styles.floatActions}>
+          {/* Terug, op de foto. Vervangt de balk bovenin, die vanaf de tweede
+              recensie geen aanrakingen meer doorgaf. */}
+          <TouchableOpacity
+            style={[styles.floatBtn, styles.terugBtn, { top: insets.top + Spacing.sm }]}
+            onPress={() => router.back()}
+            activeOpacity={0.7}
+            hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+            accessibilityRole="button"
+            accessibilityLabel="Terug"
+          >
+            <Ionicons name="chevron-back" size={24} color={Colors.textOnPrimary} />
+          </TouchableOpacity>
+
+          <View style={[styles.floatActions, { top: insets.top + Spacing.sm }]}>
             <TouchableOpacity
               style={styles.floatBtn}
               onPress={() => toggleVisited(restaurantId)}
@@ -232,20 +251,6 @@ export default function RestaurantDetailScreen() {
 
         {/* Content */}
         <View style={styles.content}>
-          {/* Eigen terugknop, los van de balk bovenin.
-              Die balk en het veeggebaar reageren vanaf de tweede recensie niet
-              meer, terwijl de rest van de app gewoon werkt. Deze knop roept
-              dezelfde navigatie aan vanuit de pagina zelf — werkt hij wel, dan
-              ligt het aan de balk en niet aan het navigeren. */}
-          <TouchableOpacity
-            style={styles.terugKnop}
-            onPress={() => router.back()}
-            activeOpacity={0.7}
-            hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-          >
-            <Ionicons name="chevron-back" size={18} color={Colors.primaryDark} />
-            <Text style={styles.terugTekst}>Terug naar de lijst</Text>
-          </TouchableOpacity>
 
           {/* Naam en beoordeling */}
           <Text style={styles.naam}>{restaurant.naam}</Text>
@@ -389,19 +394,9 @@ const styles = StyleSheet.create({
   heroEmoji: {
     fontSize: 64,
   },
-  terugKnop: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    alignSelf: 'flex-start',
-    gap: 2,
-    marginBottom: Spacing.md,
-    paddingVertical: Spacing.xs,
-    paddingRight: Spacing.sm,
-  },
-  terugTekst: {
-    fontSize: FontSize.md,
-    fontWeight: '600',
-    color: Colors.primaryDark,
+  terugBtn: {
+    position: 'absolute',
+    left: Spacing.md,
   },
   content: {
     padding: Spacing.xl,
