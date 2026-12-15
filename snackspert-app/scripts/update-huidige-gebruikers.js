@@ -102,8 +102,12 @@ process.on('SIGINT', () => { herstel(); process.exit(130); });
 process.on('SIGTERM', () => { herstel(); process.exit(143); });
 
 function publiceer() {
-  console.log(`Versie tijdelijk van ${oorspronkelijk} naar ${LIVE_VERSIE} ...`);
-  zetVersie(LIVE_VERSIE);
+  // Staat app.json al op de live versie, dan valt er niets te wisselen en zou
+  // "van 1.0.1 naar 1.0.1" alleen maar verwarren.
+  if (oorspronkelijk !== LIVE_VERSIE) {
+    console.log(`Versie tijdelijk van ${oorspronkelijk} naar ${LIVE_VERSIE} ...`);
+    zetVersie(LIVE_VERSIE);
+  }
 
   const huidig = vingerafdruk();
   if (huidig && huidig !== LIVE_VINGERAFDRUK) {
