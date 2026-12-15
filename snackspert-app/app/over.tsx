@@ -9,6 +9,8 @@ import {
 } from 'react-native';
 import { Stack } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
+import Constants from 'expo-constants';
+import * as Updates from 'expo-updates';
 import {
   SOCIAL_KANALEN,
   WEBSITE_URL,
@@ -17,6 +19,31 @@ import {
   openLink,
 } from '../constants/socials';
 import { Colors, Spacing, BorderRadius, FontSize, Shadow } from '../constants/theme';
+
+/**
+ * Eén regel die zegt welke code er op dit moment draait.
+ *
+ * Draait de app op de versie uit de App Store, dan staat er alleen een
+ * versienummer. Is er daarna een draadloze update binnengekomen, dan staat
+ * erbij wanneer die is gemaakt. Zo is van buitenaf te zien of een update is
+ * aangekomen, in plaats van dat we het moeten afleiden uit de vraag of een
+ * knop toevallig anders heet.
+ */
+function welkeVersieDraait(): string {
+  const versie = Constants.expoConfig?.version ?? '?';
+
+  if (Updates.isEmbeddedLaunch || !Updates.createdAt) {
+    return `Versie ${versie} — zoals geïnstalleerd`;
+  }
+
+  const d = Updates.createdAt;
+  const tweecijferig = (n: number) => String(n).padStart(2, '0');
+  const wanneer =
+    `${d.getDate()}-${tweecijferig(d.getMonth() + 1)}-${d.getFullYear()} ` +
+    `${tweecijferig(d.getHours())}:${tweecijferig(d.getMinutes())}`;
+
+  return `Versie ${versie} — update van ${wanneer}`;
+}
 
 export default function OverScreen() {
   return (
@@ -90,6 +117,10 @@ export default function OverScreen() {
           Deze app verzamelt geen persoonsgegevens. Je favorieten en afgevinkte
           plekken blijven op je eigen toestel.
         </Text>
+
+        {/* Welke versie er draait. Zonder dit is van buitenaf niet te zien of
+            een draadloze update is aangekomen, en blijft het gissen. */}
+        <Text style={styles.versie}>{welkeVersieDraait()}</Text>
       </ScrollView>
     </>
   );
@@ -195,6 +226,13 @@ const styles = StyleSheet.create({
     color: Colors.textLight,
     lineHeight: 18,
     marginTop: Spacing.xl,
+    textAlign: 'center',
+  },
+  versie: {
+    fontSize: FontSize.xs,
+    color: Colors.textLight,
+    opacity: 0.7,
+    marginTop: Spacing.md,
     textAlign: 'center',
   },
 });
