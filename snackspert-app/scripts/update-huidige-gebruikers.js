@@ -26,7 +26,7 @@ const APP_JSON = path.join(__dirname, '..', 'app.json');
 
 // De versie die nu in de App Store staat. Breng je een nieuwe versie uit, dan
 // verandert deze mee.
-const LIVE_VERSIE = '1.0.0';
+const LIVE_VERSIE = '1.0.1';
 const BRANCH = 'production';
 
 /**
@@ -43,7 +43,7 @@ const BRANCH = 'production';
  * Bij een nieuwe versie in de App Store moet deze waarde mee veranderen; je
  * vindt hem in de bouwuitvoer en in Sentry onder expo.updates.runtime_version.
  */
-const LIVE_VINGERAFDRUK = '973b081b49e5d004faf5ceae0e1c9ee7a50eb825';
+const LIVE_VINGERAFDRUK = 'ac2ca8ca17f905eb1094ddb9bfa0232635ba359f';
 
 /** Wat telt er mee in die vingerafdruk — handig bij een mismatch. */
 const TELT_MEE = [
