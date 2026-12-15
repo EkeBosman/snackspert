@@ -12,8 +12,8 @@ import {
   TermParam,
   VIJF_STERREN,
 } from '../services/lijst';
-import { fetchAppData, fetchDatums } from '../services/snackspert';
-import { loadCache, saveCache } from '../services/cache';
+import { fetchAppData, fetchDatums, datumPaginas } from '../services/snackspert';
+import { loadCache, saveCache, leesDatumPeiling, schrijfDatumPeiling } from '../services/cache';
 import { slugId } from '../utils/id';
 import { meldFout } from '../services/foutmelding';
 
@@ -44,11 +44,6 @@ const RestaurantContext = createContext<RestaurantContextValue | null>(null);
 // Pauze tussen twee term-aanvragen. Twintig termen achter elkaar zonder pauze
 // is precies het patroon dat de beveiliging van de site als scrapen zag.
 const TERM_PAUZE_MS = 1500;
-
-/** Hoeveel restaurants WordPress per aanvraag teruggeeft bij het ophalen van datums. */
-const DATUM_PER_PAGINA = 100;
-/** Ruim boven de acht pagina's die nu nodig zijn, zodat groei meekan. */
-const DATUM_MAX_PAGINAS = 15;
 
 // Zijn de categorieën recenter dan dit, dan hoeven ze niet opnieuw. Ze
 // veranderen zelden, en elke ververs is twintig aanvragen.
@@ -139,11 +134,18 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
    * start.
    */
   const vulDatumsAan = useCallback(async (huidig: Restaurant[]) => {
-    const bekend = huidig.filter(r => r.datum).length;
-    if (bekend === huidig.length) return;
+    const paginas = datumPaginas({
+      totaal: huidig.length,
+      bekend: huidig.filter(r => r.datum).length,
+      gepeildOp: await leesDatumPeiling(),
+      nu: Date.now(),
+    });
+    if (paginas === 0) return;
 
-    const datums = await fetchDatums(bekend > DATUM_PER_PAGINA ? 1 : DATUM_MAX_PAGINAS);
-    if (datums.size === 0 || stopBackgroundRef.current) return;
+    const datums = await fetchDatums(paginas);
+    if (stopBackgroundRef.current) return;
+    if (datums.size > 0) await schrijfDatumPeiling(Date.now());
+    if (datums.size === 0) return;
 
     let veranderd = 0;
     const bijgewerkt = huidig.map(r => {

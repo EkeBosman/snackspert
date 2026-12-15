@@ -9,7 +9,7 @@
  *     && node .test-build/scripts/test-datums.js
  */
 
-import { fetchDatums } from '../services/snackspert';
+import { fetchDatums, datumPaginas, DATUM_PEILING_MS } from '../services/snackspert';
 
 let mislukt = 0;
 
@@ -26,7 +26,44 @@ function meld(wat: string, waarde: unknown) {
   console.log(`  ·     ${wat}: ${waarde}`);
 }
 
+/** Hoe vaak klopt de app aan? Dit bepaalt de belasting van de site. */
+function testBelasting() {
+  console.log('\nhoeveel aanvragen de site krijgt');
+  const nu = Date.UTC(2026, 11, 15, 12, 0, 0);
+  const uur = 60 * 60 * 1000;
+  // 777 restaurants, waarvan er 7 nooit een datum krijgen: die staan niet in
+  // de WordPress-lijst. Juist dat zou anders elke start een aanvraag kosten.
+  const T = 777;
+
+  check(
+    'allereerste start: alles ophalen',
+    datumPaginas({ totaal: T, bekend: 0, gepeildOp: 0, nu }) === 15
+  );
+  check(
+    'daarna, zelfde dag: niets',
+    datumPaginas({ totaal: T, bekend: 770, gepeildOp: nu - uur, nu }) === 0
+  );
+  check(
+    'een dag later: alleen de nieuwste pagina',
+    datumPaginas({ totaal: T, bekend: 770, gepeildOp: nu - 25 * uur, nu }) === 1
+  );
+  check(
+    'net binnen de dag: nog steeds niets',
+    datumPaginas({ totaal: T, bekend: 770, gepeildOp: nu - DATUM_PEILING_MS + 1000, nu }) === 0
+  );
+  check(
+    'zou de site ooit zelf datums meesturen: niets',
+    datumPaginas({ totaal: T, bekend: T, gepeildOp: 0, nu }) === 0
+  );
+  check(
+    'lege lijst vraagt niets aan',
+    datumPaginas({ totaal: 0, bekend: 0, gepeildOp: 0, nu }) === 0
+  );
+}
+
 async function main(): Promise<number> {
+  testBelasting();
+
   console.log('\néén pagina (zoals bij het bijwerken)');
   const begonnen = Date.now();
   const eerste = await fetchDatums(1);

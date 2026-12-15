@@ -81,6 +81,41 @@ export async function saveCache(restaurants: Restaurant[]): Promise<void> {
 }
 
 /**
+ * Wanneer er voor het laatst bij WordPress naar nieuwe toevoegdatums is
+ * gevraagd.
+ *
+ * Een handvol restaurants staat niet in die lijst en krijgt dus nooit een
+ * datum. Zonder dit geheugensteuntje zou de app daaruit elke start opnieuw
+ * concluderen dat er nog datums te halen zijn, en dus elke start opnieuw
+ * aankloppen bij de site. Nu hooguit één keer per dag.
+ *
+ * Apart van de restaurantcache, zodat een bestaande cache hier niet door
+ * ongeldig wordt.
+ */
+const DATUM_PEILING_FILE = 'datums-gepeild.v1.json';
+
+export async function leesDatumPeiling(): Promise<number> {
+  try {
+    const file = new File(Paths.document, DATUM_PEILING_FILE);
+    if (!file.exists) return 0;
+    const tijd = JSON.parse(await file.text())?.tijd;
+    return typeof tijd === 'number' ? tijd : 0;
+  } catch {
+    return 0;
+  }
+}
+
+export async function schrijfDatumPeiling(tijd: number): Promise<void> {
+  try {
+    const file = new File(Paths.document, DATUM_PEILING_FILE);
+    if (!file.exists) file.create();
+    file.write(JSON.stringify({ tijd }));
+  } catch {
+    // Lukt dit niet, dan wordt er volgende start opnieuw gekeken. Geen ramp.
+  }
+}
+
+/**
  * Verwijder de cache (handig voor debuggen of een "harde ververs").
  */
 export async function clearCache(): Promise<void> {

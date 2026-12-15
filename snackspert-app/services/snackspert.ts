@@ -111,7 +111,38 @@ export async function fetchAppData(): Promise<AppData> {
 /** Waar WordPress zelf de restaurants opsomt, met hun publicatiedatum. */
 const DATUM_URL = 'https://snackspert.nl/wp-json/wp/v2/restaurant';
 /** WordPress weigert meer dan 100 per keer; daarboven antwoordt hij met 400. */
-const DATUM_PER_PAGINA = 100;
+export const DATUM_PER_PAGINA = 100;
+/** Ruim boven de acht pagina's die nu nodig zijn, zodat groei meekan. */
+export const DATUM_MAX_PAGINAS = 15;
+/** Hooguit eens per dag kijken of er restaurants bij zijn gekomen. */
+export const DATUM_PEILING_MS = 24 * 60 * 60 * 1000;
+
+/**
+ * Hoeveel pagina's datums er opgehaald moeten worden. 0 betekent: niets doen.
+ *
+ * Dit is de hele afweging over hoeveel verkeer de site hiervan krijgt, daarom
+ * staat het apart en niet verstopt in een scherm:
+ *
+ * - Weten we ze allemaal al, dan niets.
+ * - Weten we er bijna geen, dan alles (de eerste keer).
+ * - Weten we het grootste deel, dan hooguit eens per dag de nieuwste pagina.
+ *
+ * Die dagpauze is er omdat een paar restaurants niet in de WordPress-lijst
+ * staan. Die krijgen dus nooit een datum, en zonder pauze zou de app daaruit
+ * elke start opnieuw afleiden dat er nog werk te doen is.
+ */
+export function datumPaginas(opties: {
+  totaal: number;
+  bekend: number;
+  gepeildOp: number;
+  nu: number;
+}): number {
+  const { totaal, bekend, gepeildOp, nu } = opties;
+  if (totaal === 0 || bekend >= totaal) return 0;
+  if (bekend <= DATUM_PER_PAGINA) return DATUM_MAX_PAGINAS;
+  if (nu - gepeildOp < DATUM_PEILING_MS) return 0;
+  return 1;
+}
 
 /**
  * Haalt op wanneer elk restaurant is toegevoegd, zodat de lijst op "nieuwste"
