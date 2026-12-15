@@ -105,6 +105,24 @@ async function main(): Promise<number> {
   meld('zonder categorie', zonderCat);
   meld('met sterren', data.restaurants.filter(r => r.sterren > 0).length);
 
+  console.log('\nsortering op datum');
+  const metDatum = data.restaurants.filter(r => r.datum).length;
+  if (metDatum === 0) {
+    meld('geen datums — de lijst sorteert op naam (knop heet "A–Z")', metDatum);
+  } else {
+    meld('met datum', metDatum);
+    meld('zonder datum (zakken naar onderen)', data.restaurants.length - metDatum);
+    const gesorteerd = [...data.restaurants].sort((a, b) =>
+      (b.datum ?? '').localeCompare(a.datum ?? '')
+    );
+    console.log(`  ·     nieuwste: ${gesorteerd[0].naam} (${gesorteerd[0].datum})`);
+    check(
+      'nieuwste staat bovenaan',
+      (gesorteerd[0].datum ?? '') >= (gesorteerd[gesorteerd.length - 1].datum ?? ''),
+      true
+    );
+  }
+
   console.log(mislukt === 0 ? '\nAlles goed.\n' : `\n${mislukt} test(s) mislukt.\n`);
   return mislukt === 0 ? 0 : 1;
 }

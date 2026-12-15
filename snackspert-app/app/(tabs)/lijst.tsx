@@ -18,7 +18,7 @@ import { LocationFilter } from '../../components/LocationFilter';
 import { FilterMenu } from '../../components/FilterMenu';
 import { Restaurant } from '../../types';
 
-type Sortering = 'standaard' | 'sterren' | 'afstand';
+type Sortering = 'nieuwste' | 'sterren' | 'afstand';
 
 export default function LijstScreen() {
   const {
@@ -40,7 +40,15 @@ export default function LijstScreen() {
   } = useRestaurants();
   const { coords, status: locatieStatus, request: vraagLocatie } = useUserLocation();
   const [refreshing, setRefreshing] = useState(false);
-  const [sortering, setSortering] = useState<Sortering>('standaard');
+  const [sortering, setSortering] = useState<Sortering>('nieuwste');
+
+  // Het endpoint stuurt pas een datum mee sinds de site die meegeeft. Zonder
+  // datums valt de eerste knop terug op alfabetisch, want "Nieuwste" noemen wat
+  // niet op datum staat is een leugen.
+  const heeftDatums = useMemo(
+    () => restaurants.some(r => r.datum),
+    [restaurants]
+  );
 
   const onRefresh = useCallback(async () => {
     setRefreshing(true);
@@ -69,14 +77,20 @@ export default function LijstScreen() {
       list.sort(
         (a, b) => (afstanden.get(a.id) ?? Infinity) - (afstanden.get(b.id) ?? Infinity)
       );
+    } else if (sortering === 'nieuwste' && heeftDatums) {
+      // Nieuwste eerst. Wie geen datum heeft zakt naar onderen in plaats van
+      // bovenaan te blijven hangen.
+      list.sort((a, b) => (b.datum ?? '').localeCompare(a.datum ?? ''));
+    } else {
+      list.sort((a, b) => a.naam.localeCompare(b.naam, 'nl'));
     }
     return list;
-  }, [filteredRestaurants, sortering, afstanden]);
+  }, [filteredRestaurants, sortering, afstanden, heeftDatums]);
 
   // "Dichtbij" kiezen: vraag zo nodig eerst de locatie op.
   const kiesDichtbij = useCallback(async () => {
     if (sortering === 'afstand') {
-      setSortering('standaard');
+      setSortering('nieuwste');
       return;
     }
     let c = coords;
@@ -126,12 +140,12 @@ export default function LijstScreen() {
         {/* Sorteeropties */}
         <View style={styles.sorteerRow}>
           <TouchableOpacity
-            style={[styles.sorteerChip, sortering === 'standaard' && styles.sorteerChipActive]}
-            onPress={() => setSortering('standaard')}
+            style={[styles.sorteerChip, sortering === 'nieuwste' && styles.sorteerChipActive]}
+            onPress={() => setSortering('nieuwste')}
             activeOpacity={0.7}
           >
-            <Text style={[styles.sorteerText, sortering === 'standaard' && styles.sorteerTextActive]}>
-              Relevantie
+            <Text style={[styles.sorteerText, sortering === 'nieuwste' && styles.sorteerTextActive]}>
+              {heeftDatums ? '🆕 Nieuwste' : 'A–Z'}
             </Text>
           </TouchableOpacity>
           <TouchableOpacity

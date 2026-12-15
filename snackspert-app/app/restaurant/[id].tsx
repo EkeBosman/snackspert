@@ -136,6 +136,7 @@ export default function RestaurantDetailScreen() {
         dieten: bekend?.dieten ?? [],
         latitude: detail.latitude || bekend?.latitude || null,
         longitude: detail.longitude || bekend?.longitude || null,
+        datum: bekend?.datum ?? null,
       });
     } catch (e) {
       // Afgebroken omdat het scherm sloot is geen fout.

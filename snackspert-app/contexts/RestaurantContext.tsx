@@ -119,6 +119,8 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
         dieten: cached?.dieten ?? [],
         latitude: coord?.lat ?? cached?.latitude ?? null,
         longitude: coord?.lng ?? cached?.longitude ?? null,
+        // Dit pad leest de site zelf uit; daar staat geen datum bij.
+        datum: cached?.datum ?? null,
       };
     });
   }, []);

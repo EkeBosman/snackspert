@@ -20,6 +20,11 @@ export interface Restaurant {
   dieten: string[];
   latitude: number | null;
   longitude: number | null;
+  /**
+   * Wanneer de recensie op de site is gezet, als ISO-datum. Alleen gevuld als
+   * het endpoint hem meestuurt; anders null, en dan sorteert de lijst op naam.
+   */
+  datum: string | null;
 }
 
 export interface RestaurantSummary {

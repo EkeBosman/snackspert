@@ -34,6 +34,8 @@ interface AppRestaurant {
   sterren: number;
   categorieen: string[];
   dieten: string[];
+  /** Publicatiedatum. Optioneel: oudere versies van het endpoint hebben hem niet. */
+  datum?: string;
 }
 
 /**
@@ -161,6 +163,7 @@ export function mapAppData(lijst: AppRestaurant[] | undefined): AppData {
       dieten: eigenDieten,
       latitude: typeof r.lat === 'number' && r.lat !== 0 ? r.lat : null,
       longitude: typeof r.lng === 'number' && r.lng !== 0 ? r.lng : null,
+      datum: typeof r.datum === 'string' && r.datum.trim() !== '' ? r.datum : null,
     });
   }
 
