@@ -28,6 +28,7 @@ const APP_JSON = path.join(__dirname, '..', 'app.json');
 // verandert deze mee.
 const LIVE_VERSIE = '1.0.1';
 const BRANCH = 'production';
+const KANAAL = 'production';
 
 /**
  * De vingerafdruk van de app die nu in de App Store staat.
@@ -40,8 +41,14 @@ const BRANCH = 'production';
  * Daarom controleert dit script het vooraf in plaats van achteraf te
  * ontdekken dat er niets is aangekomen.
  *
- * Bij een nieuwe versie in de App Store moet deze waarde mee veranderen; je
- * vindt hem in de bouwuitvoer en in Sentry onder expo.updates.runtime_version.
+ * Bij een nieuwe versie in de App Store moet deze waarde mee veranderen. Neem
+ * hem over uit het veld "Fingerprint" van de build die je hebt ingezonden:
+ *
+ *   npx eas-cli build:list --platform ios --limit 1
+ *
+ * Reken hem niet hier uit met fingerprint:generate. Dan vergelijkt deze
+ * controle dit project met zichzelf, slaat hij nooit meer aan, en haal je de
+ * reden weg waarom hij bestaat.
  */
 const LIVE_VINGERAFDRUK = 'ac2ca8ca17f905eb1094ddb9bfa0232635ba359f';
 
@@ -101,7 +108,7 @@ const herstel = () => {
 process.on('SIGINT', () => { herstel(); process.exit(130); });
 process.on('SIGTERM', () => { herstel(); process.exit(143); });
 
-function publiceer() {
+async function publiceer() {
   // Staat app.json al op de live versie, dan valt er niets te wisselen en zou
   // "van 1.0.1 naar 1.0.1" alleen maar verwarren.
   if (oorspronkelijk !== LIVE_VERSIE) {
@@ -137,13 +144,77 @@ function publiceer() {
     console.error('\nPubliceren is niet gelukt. Er is niets verstuurd.');
     process.exitCode = r.status ?? 1;
   } else {
-    console.log('\n✅ Verstuurd naar de mensen die de app al hebben.');
-    console.log('   Zij krijgen hem bij hun volgende start (soms pas bij de tweede).');
+    console.log('\n✅ Gepubliceerd.');
+    await controleerUitlevering();
   }
 }
 
-try {
-  publiceer();
-} finally {
-  herstel();
+/**
+ * Vraagt de updateserver wat hij aan de app aanbiedt.
+ *
+ * Publiceren en uitleveren zijn twee verschillende dingen. Een update kan
+ * keurig op de server staan en toch aan niemand worden gegeven — dat gebeurde
+ * toen de maandlimiet van het Expo-abonnement vol was. De uitvoer zei
+ * "verstuurd", de telefoons kregen niets, en er was van buitenaf niets te zien.
+ *
+ * Dit stelt dezelfde vraag als de app zelf stelt, zodat je het meteen weet.
+ */
+async function controleerUitlevering() {
+  const url = lees().expo.updates && lees().expo.updates.url;
+  if (!url) return;
+
+  let resp;
+  try {
+    resp = await fetch(url, {
+      headers: {
+        'expo-platform': 'ios',
+        'expo-runtime-version': LIVE_VINGERAFDRUK,
+        'expo-channel-name': KANAAL,
+        'expo-protocol-version': '1',
+        'expo-api-version': '1',
+        'expo-expect-signature': 'false',
+        accept: 'multipart/mixed, application/expo+json, application/json',
+      },
+    });
+  } catch (e) {
+    console.log('\n(kon niet nakijken of hij ook echt wordt uitgeleverd:');
+    console.log(` ${e instanceof Error ? e.message : e})`);
+    return;
+  }
+
+  if (resp.status === 200) {
+    console.log('   En de server levert hem ook echt uit.');
+    console.log('   Gebruikers krijgen hem bij hun volgende start (soms pas bij de tweede).');
+    return;
+  }
+
+  console.error('\n⚠️  Gepubliceerd, maar er wordt niets uitgeleverd.\n');
+  if (resp.status === 429) {
+    const tekst = await resp.text().catch(() => '');
+    console.error('   De maandlimiet van je Expo-abonnement is vol:');
+    console.error(`   ${tekst.trim().slice(0, 200)}`);
+    console.error('\n   Zolang dit zo is krijgt niemand deze update, ook jij niet.');
+    console.error('   Kijk op expo.dev onder Settings → Billing.\n');
+  } else if (resp.status === 204) {
+    // Geen update voor deze runtime. Precies de stille mislukking waar dit
+    // script voor bestaat: publiceren lukt, uitleveren gebeurt nooit.
+    console.error(`   De server kent geen update voor runtime ${LIVE_VINGERAFDRUK}.`);
+    console.error('   Meestal klopt LIVE_VINGERAFDRUK in dit bestand dan niet met de');
+    console.error('   build die in de App Store staat. Haal de juiste waarde op uit');
+    console.error('   het veld "Fingerprint" van:');
+    console.error('     npx eas-cli build:list --platform ios --limit 1\n');
+  } else {
+    console.error(`   De updateserver antwoordde met ${resp.status}.`);
+    console.error('   Controleer of het kanaal naar de juiste branch wijst:');
+    console.error(`     npx eas-cli channel:view ${KANAAL}\n`);
+  }
+  process.exitCode = 1;
 }
+
+(async () => {
+  try {
+    await publiceer();
+  } finally {
+    herstel();
+  }
+})();
