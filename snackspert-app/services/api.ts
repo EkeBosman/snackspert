@@ -31,7 +31,13 @@ export async function fetchMetTimeout(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
   // Zo kan de aanroeper ook zelf afbreken, bijvoorbeeld als het scherm sluit.
-  extern?.addEventListener('abort', () => controller.abort(), { once: true });
+  // Was er al afgebroken voor we hier aankwamen, dan komt er geen 'abort' meer:
+  // dan moet het hier meteen, anders vertrekt de aanvraag alsnog.
+  if (extern?.aborted) {
+    controller.abort();
+  } else {
+    extern?.addEventListener('abort', () => controller.abort(), { once: true });
+  }
   try {
     const resp = await fetch(url, {
       signal: controller.signal,

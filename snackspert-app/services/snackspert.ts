@@ -108,6 +108,63 @@ export async function fetchAppData(): Promise<AppData> {
   return mapAppData(Array.isArray(ruw) ? ruw : ruw?.data);
 }
 
+/** Waar WordPress zelf de restaurants opsomt, met hun publicatiedatum. */
+const DATUM_URL = 'https://snackspert.nl/wp-json/wp/v2/restaurant';
+/** WordPress weigert meer dan 100 per keer; daarboven antwoordt hij met 400. */
+const DATUM_PER_PAGINA = 100;
+
+/**
+ * Haalt op wanneer elk restaurant is toegevoegd, zodat de lijst op "nieuwste"
+ * kan sorteren.
+ *
+ * Dit is een apart ritje omdat het endpoint zelf geen datum meestuurt. Het is
+ * bewust zuinig: alleen `slug` en `date`, zo'n 4 kB per pagina. Vraagt de site
+ * er ooit zelf een datum bij, dan is dit niet meer nodig en wordt het niet meer
+ * aangeroepen.
+ *
+ * `maxPaginas` is 1 bij het bijwerken (alleen de nieuwste honderd, want alleen
+ * daar kan iets bij gekomen zijn) en hoger als we nog niets weten.
+ *
+ * Faalt dit, dan geeft het terug wat het tot dan toe had. Een lijst zonder
+ * datums is geen storing: de app sorteert dan op naam.
+ */
+export async function fetchDatums(
+  maxPaginas: number,
+  signal?: AbortSignal
+): Promise<Map<string, string>> {
+  const perSlug = new Map<string, string>();
+
+  for (let pagina = 1; pagina <= maxPaginas; pagina++) {
+    const url =
+      `${DATUM_URL}?per_page=${DATUM_PER_PAGINA}&page=${pagina}` +
+      `&orderby=date&order=desc&_fields=slug,date`;
+
+    let rij: unknown;
+    try {
+      const resp = await fetchMetTimeout(url, TIMEOUT, signal);
+      // Voorbij de laatste pagina antwoordt WordPress met 400. Dat is het
+      // einde van de lijst, geen fout.
+      if (!resp.ok) break;
+      rij = await resp.json();
+    } catch {
+      break;
+    }
+
+    if (!Array.isArray(rij) || rij.length === 0) break;
+
+    for (const r of rij) {
+      const slug = typeof r?.slug === 'string' ? r.slug : '';
+      const datum = typeof r?.date === 'string' ? r.date : '';
+      if (slug && datum) perSlug.set(slug, datum);
+    }
+
+    // Een niet-volle pagina betekent dat dit de laatste was.
+    if (rij.length < DATUM_PER_PAGINA) break;
+  }
+
+  return perSlug;
+}
+
 /**
  * Zet het antwoord van het endpoint om naar wat de app gebruikt.
  *

@@ -12,7 +12,7 @@ import {
   TermParam,
   VIJF_STERREN,
 } from '../services/lijst';
-import { fetchAppData } from '../services/snackspert';
+import { fetchAppData, fetchDatums } from '../services/snackspert';
 import { loadCache, saveCache } from '../services/cache';
 import { slugId } from '../utils/id';
 import { meldFout } from '../services/foutmelding';
@@ -44,6 +44,11 @@ const RestaurantContext = createContext<RestaurantContextValue | null>(null);
 // Pauze tussen twee term-aanvragen. Twintig termen achter elkaar zonder pauze
 // is precies het patroon dat de beveiliging van de site als scrapen zag.
 const TERM_PAUZE_MS = 1500;
+
+/** Hoeveel restaurants WordPress per aanvraag teruggeeft bij het ophalen van datums. */
+const DATUM_PER_PAGINA = 100;
+/** Ruim boven de acht pagina's die nu nodig zijn, zodat groei meekan. */
+const DATUM_MAX_PAGINAS = 15;
 
 // Zijn de categorieën recenter dan dit, dan hoeven ze niet opnieuw. Ze
 // veranderen zelden, en elke ververs is twintig aanvragen.
@@ -123,6 +128,35 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
         datum: cached?.datum ?? null,
       };
     });
+  }, []);
+
+  /**
+   * Haalt de toevoegdatums erbij, nadat de lijst al in beeld staat.
+   *
+   * Kennen we er nog geen, dan halen we alles op; weten we het grootste deel
+   * al uit de cache, dan is alleen de nieuwste pagina nog interessant, want
+   * alleen daar kan iets bij gekomen zijn. Dat scheelt zeven aanvragen per
+   * start.
+   */
+  const vulDatumsAan = useCallback(async (huidig: Restaurant[]) => {
+    const bekend = huidig.filter(r => r.datum).length;
+    if (bekend === huidig.length) return;
+
+    const datums = await fetchDatums(bekend > DATUM_PER_PAGINA ? 1 : DATUM_MAX_PAGINAS);
+    if (datums.size === 0 || stopBackgroundRef.current) return;
+
+    let veranderd = 0;
+    const bijgewerkt = huidig.map(r => {
+      const datum = datums.get(r.slug);
+      if (!datum || datum === r.datum) return r;
+      veranderd++;
+      return { ...r, datum };
+    });
+    if (veranderd === 0) return;
+
+    allRef.current = bijgewerkt;
+    setRestaurants(bijgewerkt);
+    await saveCache(bijgewerkt);
   }, []);
 
   /** Zet de leden van één term op de restaurants waar ze bij horen. */
@@ -228,9 +262,15 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
 
         // De recensieteksten komen niet mee uit het endpoint; die staan wel in
         // de cache van een eerdere sessie, dus die houden we vast.
+        // De recensieteksten en de toevoegdatums komen niet uit het endpoint,
+        // maar staan wel in de cache van een eerdere sessie. Die houden we
+        // vast, zodat de datums niet elke start opnieuw opgehaald hoeven.
         const metTekst = via.restaurants.map(r => {
           const cached = cachedBySlug.get(r.slug);
-          return cached?.tekst ? { ...r, tekst: cached.tekst } : r;
+          if (!cached) return r;
+          const tekst = cached.tekst || r.tekst;
+          const datum = r.datum ?? cached.datum ?? null;
+          return tekst === r.tekst && datum === r.datum ? r : { ...r, tekst, datum };
         });
 
         setTermen({
@@ -247,6 +287,10 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
         setRestaurants(metTekst);
         setIsLoading(false);
         await saveCache(metTekst);
+
+        // De lijst staat er al; de datums komen er daarna bij voor de
+        // "Nieuwste"-sortering. Lukt dat niet, dan merkt niemand er iets van.
+        void vulDatumsAan(metTekst);
         return;
       } catch (e) {
         // Geen endpoint (of iets onverwachts): terugvallen op de oude route,
@@ -401,7 +445,7 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoadingDetails(false);
     }
-  }, [bouwLijst]);
+  }, [bouwLijst, vulDatumsAan]);
 
   // Bij opstarten: eerst cache tonen (direct), daarna verversen.
   useEffect(() => {

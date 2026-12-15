@@ -1,0 +1,21 @@
+{
+  "compilerOptions": {
+    "target": "ES2020",
+    "lib": ["ES2021", "DOM"],
+    "module": "CommonJS",
+    "moduleResolution": "node",
+    "esModuleInterop": true,
+    "skipLibCheck": true,
+    "strict": true,
+    "outDir": "../.test-build",
+    "rootDir": ".."
+  },
+  "include": [
+    "test-datums.ts",
+    "../services/snackspert.ts",
+    "../services/lijst.ts",
+    "../services/api.ts",
+    "../types/index.ts",
+    "../utils/id.ts"
+  ]
+}
