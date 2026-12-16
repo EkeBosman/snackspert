@@ -2,13 +2,28 @@
  * Pins groeperen zodat de kaart er niet honderden tegelijk hoeft te tekenen.
  *
  * Waarom dit bestaat: de kaart tekende alle ~770 pins, altijd, ook die ver
- * buiten beeld. Elke pin is een eigen view die react-native-maps omzet naar
- * een afbeelding, en dat tabblad blijft in leven terwijl je in de lijst zit.
- * Op toestellen met weinig vrij geheugen leverde dat haperingen van seconden.
+ * buiten beeld. Op toestellen met weinig vrij geheugen leverde dat haperingen
+ * van seconden.
  *
- * Twee dingen gebeuren hier. Eerst valt alles buiten beeld af. Blijft er dan
- * nog te veel over, dan worden pins die dicht bij elkaar liggen samengevat tot
- * één bolletje met een aantal — zoals je in Amsterdam wilt.
+ * ── Waarom het daarna opnieuw is geschreven ───────────────────────────────
+ *
+ * De eerste versie berekende de vakken uit het zichtbare gebied. Daardoor
+ * verschoven alle vakgrenzen zodra je de kaart ook maar een beetje bewoog, en
+ * kreeg elke marker een nieuwe sleutel. React brak ze dan allemaal af en
+ * bouwde ze opnieuw op — bij élke beweging.
+ *
+ * Dat kostte twee dingen: een trage kaart, en een crash. React Native beheert
+ * de markers via een laag voor oude view-managers, en die liep stuk op al dat
+ * wisselen:
+ *
+ *   NSRangeException — index 45 beyond bounds [0 .. 43]
+ *   -[RCTLegacyViewManagerInteropComponentView finalizeUpdates:]
+ *
+ * Nu liggen de vakken op een vast rooster dat alleen bij een zoomstap
+ * verspringt, en worden álle zaken ingedeeld in plaats van alleen die in
+ * beeld. Schuiven verandert daardoor niets aan de indeling: je ziet dezelfde
+ * bolletjes, met dezelfde aantallen, en er wordt alleen aan de randen iets
+ * toegevoegd of weggehaald.
  *
  * Bewust zonder extra pakket: een pakket erbij kan de vingerafdruk van
  * expo-updates veranderen, en dan komt een draadloze update niet meer aan.
@@ -27,9 +42,8 @@ export interface Gebied {
 }
 
 export interface Groep<T> {
-  /** Stabiele sleutel voor React. */
+  /** Stabiele sleutel voor React. Verandert niet als je de kaart verschuift. */
   sleutel: string;
-  /** Waar het bolletje of de pin komt te staan. */
   latitude: number;
   longitude: number;
   /** Eén lid betekent een gewone pin; meer leden een cluster. */
@@ -38,96 +52,125 @@ export interface Groep<T> {
 
 export interface GroepeerOpties {
   /**
-   * Boven dit aantal in beeld wordt er geclusterd. Daaronder krijgt elke zaak
-   * zijn eigen pin, want dan voegt samenvatten niets toe.
+   * Hoeveel zaken er minstens in een vak moeten liggen voordat ze worden
+   * samengevat. Daaronder krijgt elke zaak gewoon zijn eigen pin.
+   *
+   * Dit is de knop waarmee je bepaalt hoe vol de kaart oogt. Te laag en je
+   * ziet overal bolletjes met een 2 of een 3 erin — dat zegt niets en het
+   * verbergt juist waar de zaken zitten.
    */
-  maxPins?: number;
+  minimumVoorCluster?: number;
   /**
-   * Hoeveel ruimte er buiten beeld meedoet, als deel van het beeld. Met 0.5
-   * laden pins een half scherm vooruit, zodat ze er bij het schuiven al staan
-   * in plaats van zichtbaar in te ploppen.
+   * Hoeveel ruimte buiten beeld meedoet, als deel van het beeld. Met 0.5 staan
+   * pins er bij het schuiven al voordat ze in beeld komen.
    */
   marge?: number;
-  /** In hoeveel vakken het beeld wordt verdeeld bij het clusteren. */
-  vakken?: number;
+  /**
+   * Hoe fijn het rooster is binnen een zoomstap. Hoger betekent kleinere
+   * vakken en dus meer, kleinere groepen.
+   */
+  fijnheid?: number;
 }
 
+/**
+ * Er zit bewust géén bovengrens op het aantal markers.
+ *
+ * Een grens zou betekenen dat de instellingen veranderen zodra je er net
+ * overheen schuift, en dán verspringen alle sleutels alsnog — precies de
+ * churn waar de kaart op vastliep. Liever honderdtachtig markers die blijven
+ * staan dan vijftig die bij elke beweging opnieuw worden gebouwd.
+ */
 const STANDAARD: Required<GroepeerOpties> = {
-  maxPins: 80,
-  marge: 0.5,
-  vakken: 9,
+  minimumVoorCluster: 10,
+  marge: 0.3,
+  fijnheid: 3,
 };
 
 /**
- * Verdeelt punten over groepen, afgestemd op wat er in beeld is.
+ * De vakmaat voor een zoomniveau, afgerond op machten van twee.
  *
- * Zuiver: geen kaart, geen React, alleen invoer en uitvoer. Daardoor te testen
- * zonder toestel.
+ * Dit is de kern van de stabiliteit. De maat hangt alleen af van hóé ver je
+ * bent ingezoomd, niet van wáár je kijkt. Schuif je de kaart, dan blijven de
+ * vakgrenzen op precies dezelfde plaats liggen.
  */
+export function vakMaat(latitudeDelta: number, fijnheid: number): number {
+  const veilig = Math.max(latitudeDelta, 1e-6);
+  // Rond het zoomniveau af op hele stappen, zodat kleine zoombewegingen niets
+  // veranderen en alleen een echte stap het rooster verspringt.
+  const niveau = Math.round(Math.log2(360 / veilig)) + fijnheid;
+  return 360 / Math.pow(2, Math.min(Math.max(niveau, 0), 30));
+}
+
 export function groepeer<T extends Punt>(
   punten: T[],
   gebied: Gebied | null,
   sleutelVan: (punt: T) => string,
   opties: GroepeerOpties = {}
 ): Groep<T>[] {
-  const { maxPins, marge, vakken } = { ...STANDAARD, ...opties };
-
+  const instellingen = { ...STANDAARD, ...opties };
   if (punten.length === 0) return [];
 
   // Zonder bekend beeld kunnen we niets afsnijden; dan maar alles, zodat er
   // nooit per ongeluk een lege kaart staat.
-  if (!gebied) {
-    return punten.map(p => enkel(p, sleutelVan));
+  if (!gebied) return punten.map(p => enkel(p, sleutelVan));
+
+  return verdeel(punten, gebied, sleutelVan, instellingen);
+}
+
+function verdeel<T extends Punt>(
+  punten: T[],
+  gebied: Gebied,
+  sleutelVan: (punt: T) => string,
+  { minimumVoorCluster, marge, fijnheid }: Required<GroepeerOpties>
+): Groep<T>[] {
+  const maat = vakMaat(gebied.latitudeDelta, fijnheid);
+
+  // Álle punten indelen, niet alleen die in beeld. Anders zou het getal in een
+  // bolletje veranderen zodra je de kaart verschuift, omdat er dan leden
+  // buiten beeld wegvallen.
+  const vakken = new Map<string, T[]>();
+  for (const punt of punten) {
+    const rij = Math.floor(punt.latitude / maat);
+    const kolom = Math.floor(punt.longitude / maat);
+    const sleutel = `${rij}:${kolom}`;
+    const bestaand = vakken.get(sleutel);
+    if (bestaand) bestaand.push(punt);
+    else vakken.set(sleutel, [punt]);
   }
 
   const halveHoogte = (gebied.latitudeDelta / 2) * (1 + marge);
   const halveBreedte = (gebied.longitudeDelta / 2) * (1 + marge);
-
-  const inBeeld = punten.filter(
-    p =>
-      Math.abs(p.latitude - gebied.latitude) <= halveHoogte &&
-      Math.abs(p.longitude - gebied.longitude) <= halveBreedte
-  );
-
-  if (inBeeld.length === 0) return [];
-  if (inBeeld.length <= maxPins) {
-    return inBeeld.map(p => enkel(p, sleutelVan));
-  }
-
-  // Clusteren: het beeld in vakken verdelen en alles per vak samenvatten.
-  // De vakmaat volgt het zoomniveau, dus bij uitzoomen worden het grotere
-  // groepen en bij inzoomen vallen ze vanzelf weer uiteen.
-  const vakHoogte = gebied.latitudeDelta / vakken;
-  const vakBreedte = gebied.longitudeDelta / vakken;
-
-  const emmers = new Map<string, T[]>();
-  for (const punt of inBeeld) {
-    const rij = Math.floor(punt.latitude / vakHoogte);
-    const kolom = Math.floor(punt.longitude / vakBreedte);
-    const sleutel = `${rij}:${kolom}`;
-    const bestaand = emmers.get(sleutel);
-    if (bestaand) bestaand.push(punt);
-    else emmers.set(sleutel, [punt]);
-  }
+  const inBeeld = (lat: number, lng: number) =>
+    Math.abs(lat - gebied.latitude) <= halveHoogte &&
+    Math.abs(lng - gebied.longitude) <= halveBreedte;
 
   const groepen: Groep<T>[] = [];
-  for (const [vaksleutel, leden] of emmers) {
-    if (leden.length === 1) {
-      groepen.push(enkel(leden[0], sleutelVan));
+
+  for (const [vaksleutel, leden] of vakken) {
+    if (leden.length < minimumVoorCluster) {
+      // Te weinig om samen te vatten: gewone pins, elk met hun eigen sleutel.
+      for (const lid of leden) {
+        if (inBeeld(lid.latitude, lid.longitude)) groepen.push(enkel(lid, sleutelVan));
+      }
       continue;
     }
-    // Het bolletje komt op het gemiddelde van zijn leden te staan, niet in het
-    // midden van het vak: dat ligt dichter bij waar de zaken werkelijk zijn.
+
     let somLat = 0;
     let somLng = 0;
     for (const lid of leden) {
       somLat += lid.latitude;
       somLng += lid.longitude;
     }
+    const lat = somLat / leden.length;
+    const lng = somLng / leden.length;
+    if (!inBeeld(lat, lng)) continue;
+
     groepen.push({
-      sleutel: `cluster:${vaksleutel}:${leden.length}`,
-      latitude: somLat / leden.length,
-      longitude: somLng / leden.length,
+      // Geen aantal in de sleutel: dat verandert niet meer zolang je op
+      // hetzelfde zoomniveau blijft, dus de marker blijft gewoon staan.
+      sleutel: `cluster:${maat.toExponential(4)}:${vaksleutel}`,
+      latitude: lat,
+      longitude: lng,
       leden,
     });
   }

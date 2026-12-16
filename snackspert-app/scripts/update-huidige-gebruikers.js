@@ -27,6 +27,19 @@ const APP_JSON = path.join(__dirname, '..', 'app.json');
 // De versie die nu in de App Store staat. Breng je een nieuwe versie uit, dan
 // verandert deze mee.
 const LIVE_VERSIE = '1.0.1';
+
+/**
+ * Plugins die in dit project staan maar nog NIET in de app in de winkel.
+ *
+ * Een plugin telt mee in de vingerafdruk. Voeg je er een toe, dan wijkt dit
+ * project af van wat er op telefoons staat en komt er niets meer aan — ook
+ * geen spoedreparatie. Door ze hier te noemen haalt dit script ze er tijdens
+ * het publiceren even uit, zodat een fix de huidige gebruikers wél bereikt.
+ *
+ * Zodra de build mét die plugin in de winkel staat, haal je hem hier weg en
+ * werk je LIVE_VINGERAFDRUKKEN bij.
+ */
+const LIVE_ZONDER_PLUGINS = ['@sentry/react-native/expo'];
 const BRANCH = 'production';
 const KANAAL = 'production';
 
@@ -95,9 +108,19 @@ function lees() {
   return JSON.parse(fs.readFileSync(APP_JSON, 'utf8'));
 }
 
-function zetVersie(versie) {
+/** De oorspronkelijke tekst van app.json, om later byte-voor-byte terug te zetten. */
+const APP_JSON_ORIGINEEL = fs.readFileSync(APP_JSON, 'utf8');
+
+/** Zet app.json tijdelijk in de staat van de app die in de winkel staat. */
+function zetLiveStaat() {
   const config = lees();
-  config.expo.version = versie;
+  config.expo.version = LIVE_VERSIE;
+  if (LIVE_ZONDER_PLUGINS.length > 0 && Array.isArray(config.expo.plugins)) {
+    config.expo.plugins = config.expo.plugins.filter(p => {
+      const naam = Array.isArray(p) ? p[0] : p;
+      return !LIVE_ZONDER_PLUGINS.includes(naam);
+    });
+  }
   fs.writeFileSync(APP_JSON, JSON.stringify(config, null, 2) + '\n');
 }
 
@@ -119,18 +142,19 @@ let hersteld = false;
 const herstel = () => {
   if (hersteld) return;
   hersteld = true;
-  zetVersie(oorspronkelijk);
-  console.log(`\napp.json staat weer op ${oorspronkelijk}.`);
+  fs.writeFileSync(APP_JSON, APP_JSON_ORIGINEEL);
+  console.log(`\napp.json staat weer zoals het was (versie ${oorspronkelijk}).`);
 };
 process.on('SIGINT', () => { herstel(); process.exit(130); });
 process.on('SIGTERM', () => { herstel(); process.exit(143); });
 
 async function publiceer() {
-  // Staat app.json al op de live versie, dan valt er niets te wisselen en zou
-  // "van 1.0.1 naar 1.0.1" alleen maar verwarren.
-  if (oorspronkelijk !== LIVE_VERSIE) {
-    console.log(`Versie tijdelijk van ${oorspronkelijk} naar ${LIVE_VERSIE} ...`);
-    zetVersie(LIVE_VERSIE);
+  if (oorspronkelijk !== LIVE_VERSIE || LIVE_ZONDER_PLUGINS.length > 0) {
+    console.log(`app.json tijdelijk op de staat van de winkelversie (${LIVE_VERSIE}) ...`);
+    if (LIVE_ZONDER_PLUGINS.length > 0) {
+      console.log(`  zonder: ${LIVE_ZONDER_PLUGINS.join(', ')}`);
+    }
+    zetLiveStaat();
   }
 
   for (const platform of levendePlatforms()) {

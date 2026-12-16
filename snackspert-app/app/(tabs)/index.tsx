@@ -44,20 +44,18 @@ const PIN_STIP = '#F4B400';   // goudgeel
  * bovenkant van het vierkant af zodat de rand rond de hele vorm doorloopt.
  * Afgevinkt ('geweest') = goudgele vulling met wit stipje.
  */
-function MapPin({ bezocht, geselecteerd }: { bezocht: boolean; geselecteerd?: boolean }) {
-  // Aangetikt: een ring eromheen, zodat je hem terugvindt tussen de buren.
-  // Zonder dat gebeurde er zichtbaar niets als je op een pin drukte.
-  if (geselecteerd) {
-    return (
-      <View style={styles.pinRing}>
-        <MapPinVorm bezocht={bezocht} />
-      </View>
-    );
-  }
-  return <MapPinVorm bezocht={bezocht} />;
-}
-
-function MapPinVorm({ bezocht }: { bezocht: boolean }) {
+/*
+ * Er zat hier kort een ring om de aangetikte pin. Die is er weer uit.
+ *
+ * react-native-maps tekent een eigen pin niet live, maar maakt er één keer
+ * een afbeelding van. Verandert de pin daarna van vorm of maat, dan moet die
+ * afbeelding opnieuw worden gemaakt — en dat ging de ene keer goed en de
+ * andere keer niet: de pin bleef soms gewoon weg. Een aanwijzing die je niet
+ * kunt vertrouwen is erger dan geen aanwijzing.
+ *
+ * Welke zaak je hebt aangetikt blijkt al uit de kaart die eronder openklapt.
+ */
+function MapPin({ bezocht }: { bezocht: boolean }) {
   const vul = bezocht ? PIN_STIP : PIN_BINNEN;
   const stip = bezocht ? PIN_BINNEN : PIN_STIP;
   return (
@@ -82,12 +80,10 @@ function MapPinVorm({ bezocht }: { bezocht: boolean }) {
 function RestaurantMarker({
   restaurant,
   bezocht,
-  geselecteerd,
   onPress,
 }: {
-  restaurant: Restaurant;
+  restaurant: ZaakOpKaart;
   bezocht: boolean;
-  geselecteerd: boolean;
   onPress: () => void;
 }) {
   const [tracks, setTracks] = useState(true);
@@ -101,19 +97,17 @@ function RestaurantMarker({
     setTracks(true);
     const t = setTimeout(() => setTracks(false), 300);
     return () => clearTimeout(t);
-  }, [bezocht, geselecteerd]);
+  }, [bezocht]);
 
   return (
     <Marker
-      coordinate={{ latitude: restaurant.latitude!, longitude: restaurant.longitude! }}
+      coordinate={{ latitude: restaurant.latitude, longitude: restaurant.longitude }}
       anchor={{ x: 0.5, y: 1 }}
       tracksViewChanges={tracks}
       onPress={onPress}
-      // Aangetikt bovenop de rest, anders verdwijnt de ring achter een buur.
-      zIndex={geselecteerd ? 2 : 1}
     >
       <View onLayout={() => setTracks(false)}>
-        <MapPin bezocht={bezocht} geselecteerd={geselecteerd} />
+        <MapPin bezocht={bezocht} />
       </View>
     </Marker>
   );
@@ -413,7 +407,6 @@ export default function MapScreen() {
               key={groep.sleutel}
               restaurant={groep.leden[0]}
               bezocht={isVisited(groep.leden[0].id)}
-              geselecteerd={selectedRestaurant?.id === groep.leden[0].id}
               onPress={() => setSelectedRestaurant(groep.leden[0])}
             />
           ) : (
@@ -591,14 +584,6 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.sm,
     fontSize: FontSize.xs,
     color: Colors.categoryText,
-  },
-  // Ring om de aangetikte pin, zodat zichtbaar is welke je koos.
-  pinRing: {
-    padding: 4,
-    borderRadius: 999,
-    backgroundColor: 'rgba(237,170,45,0.35)',
-    borderWidth: 2,
-    borderColor: PIN_RAND,
   },
   cluster: {
     alignItems: 'center',
