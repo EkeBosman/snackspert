@@ -146,6 +146,36 @@ async function publiceer() {
   } else {
     console.log('\n✅ Gepubliceerd.');
     await controleerUitlevering();
+    stuurSourceMaps();
+  }
+}
+
+/**
+ * Stuurt de source maps van déze update naar Sentry.
+ *
+ * De bouwstap in de app regelt dit voor de versie uit de App Store, maar het
+ * meeste wat er op telefoons draait komt via updates zoals deze. Zonder dit
+ * blijft een stacktrace van die code onleesbaar, en daar hebben we er al
+ * genoeg van gezien.
+ *
+ * Het token staat als geheim bij EAS en dus niet op deze computer. Ontbreekt
+ * het, dan slaat dit over met een nette melding in plaats van te mislukken:
+ * de update zelf is dan allang verstuurd.
+ */
+function stuurSourceMaps() {
+  if (!fs.existsSync(path.join(__dirname, '..', 'dist'))) return;
+
+  if (!process.env.SENTRY_AUTH_TOKEN) {
+    console.log('\n(source maps niet verstuurd: SENTRY_AUTH_TOKEN staat niet in je omgeving.');
+    console.log(' Stacktraces van deze update blijven daardoor onleesbaar in Sentry.');
+    console.log(' Zet hem eenmalig: export SENTRY_AUTH_TOKEN=<token>)');
+    return;
+  }
+
+  console.log('\nSource maps naar Sentry sturen ...');
+  const r = spawnSync('npx', ['@sentry/expo-upload-sourcemaps', 'dist'], { stdio: 'inherit' });
+  if (r.status !== 0) {
+    console.log('(dat is niet gelukt — de update is wel gewoon verstuurd)');
   }
 }
 

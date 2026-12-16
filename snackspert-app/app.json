@@ -55,6 +55,14 @@
           "resizeMode": "contain",
           "backgroundColor": "#EDAA2D"
         }
+      ],
+      [
+        "@sentry/react-native/expo",
+        {
+          "organization": "bosman",
+          "project": "react-native",
+          "url": "https://de.sentry.io/"
+        }
       ]
     ],
     "extra": {
