@@ -94,6 +94,12 @@ export default function OpgeslagenScreen() {
         renderItem={renderItem}
         keyExtractor={item => item.id.toString()}
         contentContainerStyle={styles.listContent}
+        // Dezelfde grenzen als bij de lijst: deze kaartjes dragen dezelfde
+        // foto's, en wie veel opslaat krijgt anders hetzelfde geheugenprobleem.
+        windowSize={5}
+        initialNumToRender={6}
+        maxToRenderPerBatch={8}
+        updateCellsBatchingPeriod={50}
         ListEmptyComponent={() => (
           <View style={styles.empty}>
             <Text style={styles.emptyEmoji}>{leeg.emoji}</Text>
