@@ -1,7 +1,22 @@
-# Android: alles wat er moet gebeuren
+# Android: van open test naar productie
 
-Stand van 16 december 2026. Afvinken van boven naar beneden; de volgorde is
-niet willekeurig.
+Bijgewerkt 16 december 2026, nadat de Play Console liet zien hoe het er
+werkelijk voor staat. De eerdere versie van dit document ging uit van een lege
+start; dat klopte niet.
+
+**Wat er al is:** de app staat sinds 8 december in **open test**, met 930
+apparaten. Productie staat op 0. Het account is een **organisatieaccount**, dus
+de eis van 12 testers en 14 dagen — die alleen voor persoonlijke accounts
+geldt — is hier niet van toepassing.
+
+**En die 930 zijn bij:** ik heb de updateserver bevraagd met de runtime van de
+build van 8 december (`f80395d1…`). Die krijgt gewoon antwoord, dus al het werk
+van deze week is daar draadloos aangekomen.
+
+Omdat de app al in open test staat, zijn de verplichte formulieren
+(privacybeleid, gegevensveiligheid, inhoudsclassificatie, doelgroep,
+advertenties) vrijwel zeker al ingevuld — Play laat je anders niet testen.
+Loop ze na in plaats van ze opnieuw te doen.
 
 ---
 
@@ -119,19 +134,12 @@ is een reden voor verwijdering.
 
 ---
 
-## 5. De testeis
+## 5. De testeis — niet van toepassing
 
-Sinds 13 november 2023 moeten **nieuwe persoonlijke** ontwikkelaarsaccounts
-eerst een gesloten test draaien: minimaal 12 testers, 14 dagen aaneengesloten,
-voordat je naar productie mag.
-
-Of dit voor jou geldt hangt af van wanneer je **Play-ontwikkelaarsaccount** is
-aangemaakt — niet je Google-account. Play Console zegt het zelf: staat er bij
-Productie een melding over een vereiste gesloten test, dan geldt het.
-
-Geldt het wel, dan heb je 12 mensen nodig die de app 14 dagen op hun toestel
-houden. Begin daar dan **vandaag** mee, want die twee weken lopen door terwijl
-jij verder niets kunt doen.
+De eis van 12 testers gedurende 14 dagen geldt voor **persoonlijke**
+ontwikkelaarsaccounts die na 13 november 2023 zijn aangemaakt. Jouw account is
+een **organisatieaccount**, dus die eis geldt hier niet. Je kunt rechtstreeks
+naar productie.
 
 ---
 
