@@ -41,16 +41,33 @@ const KANAAL = 'production';
  * Daarom controleert dit script het vooraf in plaats van achteraf te
  * ontdekken dat er niets is aangekomen.
  *
- * Bij een nieuwe versie in de App Store moet deze waarde mee veranderen. Neem
- * hem over uit het veld "Fingerprint" van de build die je hebt ingezonden:
+ * Per platform, want iOS en Android hebben elk hun eigen vingerafdruk. Een
+ * leeg veld betekent: daar staat nog niets in de winkel, dus niets te
+ * controleren.
+ *
+ * Bij een nieuwe versie in de winkel moet de waarde mee veranderen. Neem hem
+ * over uit het veld "Fingerprint" van de build die je hebt ingezonden:
  *
  *   npx eas-cli build:list --platform ios --limit 1
+ *   npx eas-cli build:list --platform android --limit 1
  *
  * Reken hem niet hier uit met fingerprint:generate. Dan vergelijkt deze
  * controle dit project met zichzelf, slaat hij nooit meer aan, en haal je de
  * reden weg waarom hij bestaat.
  */
-const LIVE_VINGERAFDRUK = 'ac2ca8ca17f905eb1094ddb9bfa0232635ba359f';
+const LIVE_VINGERAFDRUKKEN = {
+  ios: 'ac2ca8ca17f905eb1094ddb9bfa0232635ba359f',
+  // Nog geen Android-app in de Play Store. Zodra die er is: de waarde uit
+  // build:list hier neerzetten, dan controleert dit script hem vanzelf mee.
+  android: '',
+};
+
+/** De platforms waar iets van in de winkel staat. */
+function levendePlatforms() {
+  return Object.entries(LIVE_VINGERAFDRUKKEN)
+    .filter(([, waarde]) => waarde)
+    .map(([naam]) => naam);
+}
 
 /** Wat telt er mee in die vingerafdruk — handig bij een mismatch. */
 const TELT_MEE = [
@@ -62,8 +79,8 @@ const TELT_MEE = [
   'toegevoegde of bijgewerkte native pakketten',
 ];
 
-function vingerafdruk() {
-  const r = spawnSync('npx', ['expo-updates', 'fingerprint:generate', '--platform', 'ios'], {
+function vingerafdruk(platform) {
+  const r = spawnSync('npx', ['expo-updates', 'fingerprint:generate', '--platform', platform], {
     encoding: 'utf8',
   });
   if (r.status !== 0) return null;
@@ -116,21 +133,24 @@ async function publiceer() {
     zetVersie(LIVE_VERSIE);
   }
 
-  const huidig = vingerafdruk();
-  if (huidig && huidig !== LIVE_VINGERAFDRUK) {
-    console.error('\n⛔ Gestopt: deze update zou niet aankomen.\n');
-    console.error(`   verwacht : ${LIVE_VINGERAFDRUK}`);
-    console.error(`   nu       : ${huidig}\n`);
-    console.error('   Er is iets gewijzigd dat meetelt in de vingerafdruk, en dan');
-    console.error('   weigert elke geïnstalleerde app de update. Meestal een van deze:\n');
-    for (const t of TELT_MEE) console.error(`     - ${t}`);
-    console.error('\n   Draai dit terug, of werk LIVE_VINGERAFDRUK bij als er een');
-    console.error('   nieuwe versie in de App Store staat.\n');
-    process.exitCode = 1;
-    return;
-  }
-  if (!huidig) {
-    console.log('(vingerafdruk niet te bepalen — controleer na afloop zelf of hij aankomt)');
+  for (const platform of levendePlatforms()) {
+    const huidig = vingerafdruk(platform);
+    if (!huidig) {
+      console.log(`(vingerafdruk van ${platform} niet te bepalen — controleer na afloop zelf of hij aankomt)`);
+      continue;
+    }
+    if (huidig !== LIVE_VINGERAFDRUKKEN[platform]) {
+      console.error(`\n⛔ Gestopt: deze update zou op ${platform} niet aankomen.\n`);
+      console.error(`   verwacht : ${LIVE_VINGERAFDRUKKEN[platform]}`);
+      console.error(`   nu       : ${huidig}\n`);
+      console.error('   Er is iets gewijzigd dat meetelt in de vingerafdruk, en dan');
+      console.error('   weigert elke geïnstalleerde app de update. Meestal een van deze:\n');
+      for (const t of TELT_MEE) console.error(`     - ${t}`);
+      console.error('\n   Draai dit terug, of werk LIVE_VINGERAFDRUKKEN bij als er een');
+      console.error('   nieuwe versie in de winkel staat.\n');
+      process.exitCode = 1;
+      return;
+    }
   }
 
   console.log(`Publiceren naar branch "${BRANCH}" ...\n`);
@@ -193,12 +213,19 @@ async function controleerUitlevering() {
   const url = lees().expo.updates && lees().expo.updates.url;
   if (!url) return;
 
+  for (const platform of levendePlatforms()) {
+    await controleerPlatform(url, platform, LIVE_VINGERAFDRUKKEN[platform]);
+  }
+}
+
+/** Vraagt voor één platform wat de server aanbiedt. */
+async function controleerPlatform(url, platform, runtime) {
   let resp;
   try {
     resp = await fetch(url, {
       headers: {
-        'expo-platform': 'ios',
-        'expo-runtime-version': LIVE_VINGERAFDRUK,
+        'expo-platform': platform,
+        'expo-runtime-version': runtime,
         'expo-channel-name': KANAAL,
         'expo-protocol-version': '1',
         'expo-api-version': '1',
@@ -207,18 +234,18 @@ async function controleerUitlevering() {
       },
     });
   } catch (e) {
-    console.log('\n(kon niet nakijken of hij ook echt wordt uitgeleverd:');
+    console.log(`\n(kon voor ${platform} niet nakijken of hij wordt uitgeleverd:`);
     console.log(` ${e instanceof Error ? e.message : e})`);
     return;
   }
 
   if (resp.status === 200) {
-    console.log('   En de server levert hem ook echt uit.');
+    console.log(`   ${platform}: de server levert hem ook echt uit.`);
     console.log('   Gebruikers krijgen hem bij hun volgende start (soms pas bij de tweede).');
     return;
   }
 
-  console.error('\n⚠️  Gepubliceerd, maar er wordt niets uitgeleverd.\n');
+  console.error(`\n⚠️  Gepubliceerd, maar er wordt niets uitgeleverd op ${platform}.\n`);
   if (resp.status === 429) {
     const tekst = await resp.text().catch(() => '');
     console.error('   De maandlimiet van je Expo-abonnement is vol:');
@@ -228,11 +255,11 @@ async function controleerUitlevering() {
   } else if (resp.status === 204) {
     // Geen update voor deze runtime. Precies de stille mislukking waar dit
     // script voor bestaat: publiceren lukt, uitleveren gebeurt nooit.
-    console.error(`   De server kent geen update voor runtime ${LIVE_VINGERAFDRUK}.`);
-    console.error('   Meestal klopt LIVE_VINGERAFDRUK in dit bestand dan niet met de');
-    console.error('   build die in de App Store staat. Haal de juiste waarde op uit');
-    console.error('   het veld "Fingerprint" van:');
-    console.error('     npx eas-cli build:list --platform ios --limit 1\n');
+    console.error(`   De server kent geen update voor runtime ${runtime}.`);
+    console.error(`   Meestal klopt LIVE_VINGERAFDRUKKEN.${platform} in dit bestand dan`);
+    console.error('   niet met de build die in de winkel staat. Haal de juiste waarde');
+    console.error('   op uit het veld "Fingerprint" van:');
+    console.error(`     npx eas-cli build:list --platform ${platform} --limit 1\n`);
   } else {
     console.error(`   De updateserver antwoordde met ${resp.status}.`);
     console.error('   Controleer of het kanaal naar de juiste branch wijst:');
