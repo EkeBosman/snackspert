@@ -43,3 +43,31 @@ CONTACTGEGEVENS
 ------------------------------------------------------------
 E-mail: info@snackspert.nl
 Website: https://snackspert.nl
+
+
+RELEASE-OPMERKINGEN (max 500 per taal)
+------------------------------------------------------------
+Deze versie lost twee dingen op waar testers tegenaan liepen:
+
+• De kaart bleef grijs. Dat lag aan een instelling bij Google, niet aan de app, en is inmiddels verholpen.
+• "Laden mislukt" bij het opstarten. De app haalt zijn gegevens nu via een nieuwe, veel snellere weg op.
+
+Verder:
+• Zaken die dicht bij elkaar liggen worden samengevat tot één bolletje. Tik erop en de kaart zoomt in.
+• De lijst staat standaard op nieuwste eerst.
+• Een stad kiezen geeft nu alleen zaken in díe stad.
+
+
+BERICHT AAN JE TESTERS
+------------------------------------------------------------
+Hoi! Dank dat je de app test, en sorry voor de twee dingen die niet werkten.
+
+De grijze kaart lag niet aan de app maar aan een instelling bij Google. Die is
+opgelost — sluit de app helemaal af en open hem opnieuw, dan zie je de kaart
+gewoon. Daar is geen update voor nodig.
+
+Voor de melding "laden mislukt" komt er wel een update via de Play Store. Die
+staat er zo op. Daarna werkt alles.
+
+Wat er verder nieuw is: de kaart vat drukke plekken samen tot één bolletje met
+een aantal erin, en de lijst laat nu de nieuwste recensies bovenaan zien.
