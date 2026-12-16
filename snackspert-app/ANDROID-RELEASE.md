@@ -40,41 +40,74 @@ beter opnieuw maken zodra je de Android-app op je toestel hebt.
 
 ---
 
-## 1. Eerst dit, anders is de kaart grijs
+## 1. Eerst dit — het lost de grijze kaart meteen op
 
-**De tweede SHA-1.** Google ondertekent je app opnieuw bij het uitleveren. De
-handtekening die gebruikers krijgen is dus een ándere dan die van jouw
-keystore. Staat alleen die van jou bij de Maps-sleutel, dan werkt de kaart bij
-jou prima en blijft hij **grijs voor iedereen die de app uit de Play Store
-haalt**.
+Je testers melden een grijze kaart. Dat zit niet in de app maar in de
+sleutelbeperking bij Google, en het is aan de serverkant op te lossen: **geen
+nieuwe build, geen update nodig**. Binnen een paar minuten werkt het bij
+iedereen die de app al heeft.
 
-1. Play Console → **Release → Setup → App signing**
-2. Kopieer de **SHA-1 certificate fingerprint** onder *App signing key
-   certificate* (niet die onder *Upload key certificate* — die heb je al).
-3. Google Cloud Console → **APIs & Services → Credentials** → je Android-sleutel
-4. Onder *Application restrictions → Android apps* een tweede regel toevoegen:
-   pakketnaam `nl.snackspert.app` + die SHA-1.
+De reden, in Google's eigen woorden: *"Omdat Google de uiteindelijke APK
+ondertekent, moet je bij je API-providers de vingerafdruk registreren van de
+app-ondertekeningssleutel die Google beheert, en niet alleen die van je lokale
+uploadsleutel."*
 
-Je hebt er daarna **twee** staan. De jouwe is
+### In de Play Console (Nederlandstalig)
+
+Het menu is verplaatst; het heet niet meer "Release > Setup".
+
+1. Selecteer je app
+2. **Beveiligd met Play → Play Store-beveiliging → App-ondertekening van Play
+   beheren**
+3. Scroll naar het gedeelte **App-ondertekeningssleutel**
+4. Kopieer de **SHA-1-vingerafdruk** daar
+
+Let op: dat is een ander gedeelte dan **Uploadsleutelcertificaat**. Die van de
+uploadsleutel heb je al — dat is
 `D1:77:9E:4C:8A:12:35:50:3E:AC:23:43:E6:4B:2E:87:46:98:A5:BE`.
+
+Zie je er drie staan in plaats van één? Dan gebruikt je app hybride
+ondertekening en moet je ze **alle drie** registreren.
+
+### In de Google Cloud Console
+
+1. **API's en services → Inloggegevens** (*APIs & Services → Credentials*)
+2. Klik je Android-sleutel aan
+3. Onder **Applicatiebeperkingen → Android-apps** een regel toevoegen:
+   pakketnaam `nl.snackspert.app` + de gekopieerde SHA-1
+4. Opslaan
+
+Daarna staan er **twee** (of vier bij hybride ondertekening).
 
 ---
 
-## 2. Bouwen
+## 2. De 403 wegwerken met een nieuwe build
+
+De grijze kaart is daarmee weg, maar de 403 zit in de app zelf: je testers
+draaien de build van 8 december, en die doet zich nog voor als Safari — precies
+waar de beveiliging van je site op blokkeert.
+
+Draadloos repareren kan niet. Dat zou betekenen dat de vingerafdruk van 8
+december nagemaakt moet worden, en daar zitten te veel wijzigingen tussen.
 
 ```
 npx eas-cli build --platform android --profile production
 ```
 
-Dat levert een `.aab` op (app bundle), wat Google wil. EAS maakt de eerste keer
-een keystore voor je aan en bewaart die — raak je die kwijt, dan kun je nooit
-meer een update uitbrengen onder dezelfde app, dus laat EAS hem beheren.
+Zet die bundel op je testtrack, zodat je 930 testers hem via de gewone
+Play-update krijgen:
+
+**Testen en releasen → Testen → Open test → Nieuwe release maken**
 
 ---
 
 ## 3. Play Console invullen
 
-### Trader status (DSA)
+Ga naar **Testen en releasen → Productie → Nieuwe release maken**. De
+onderstaande onderdelen zijn waarschijnlijk al ingevuld voor je open test;
+loop ze na in plaats van ze opnieuw te doen.
+
+### Handelaarsstatus (DSA)
 Net als bij Apple verplicht in de EU, en met dezelfde gegevens: Postbus 36057,
 1020MB Amsterdam, en je telefoonnummer. Ook hier wordt het **openbaar
 getoond**, dus gebruik hetzelfde nummer dat je bij Apple wil hebben staan — niet
