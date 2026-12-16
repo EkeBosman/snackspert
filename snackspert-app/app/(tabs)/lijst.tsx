@@ -265,6 +265,11 @@ const styles = StyleSheet.create({
   filterSection: {
     maxHeight: 330,
     flexGrow: 0,
+    // Een haarlijn eronder, zodat de kaartjes niet pal tegen de knoppen aan
+    // schuiven als je de lijst omhoog trekt. Zonder dit liep het in elkaar
+    // over en leek de sorteerrij op de rand te plakken.
+    borderBottomWidth: StyleSheet.hairlineWidth,
+    borderBottomColor: '#E8E0D5',
   },
   listContent: {
     paddingBottom: 32,
@@ -284,8 +289,9 @@ const styles = StyleSheet.create({
   sorteerRow: {
     flexDirection: 'row',
     paddingHorizontal: 16,
-    paddingTop: 4,
-    paddingBottom: 2,
+    paddingTop: 6,
+    // Was 2: de knoppen raakten daardoor bijna de lijst eronder.
+    paddingBottom: 10,
     gap: 8,
   },
   sorteerChip: {

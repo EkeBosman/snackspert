@@ -19,6 +19,7 @@ import { StarRating } from '../../components/StarRating';
 import { useFavorites } from '../../contexts/FavoritesContext';
 import { useRestaurants } from '../../contexts/RestaurantContext';
 import { slugId } from '../../utils/id';
+import { spoor, meetTraag } from '../../services/foutmelding';
 import { openLink } from '../../constants/socials';
 import { USER_AGENT } from '../../services/api';
 import { useEngagement } from '../../contexts/EngagementContext';
@@ -61,11 +62,19 @@ export default function RestaurantDetailScreen() {
 
   useEffect(() => {
     afbreker.current = new AbortController();
+    spoor('recensie geopend', { slug });
     loadDetail(afbreker.current.signal);
     // Een recensie bekijken telt als betekenisvolle actie.
     markActie();
 
-    return () => afbreker.current?.abort();
+    return () => {
+      // Het opruimen van dit scherm is de hoofdverdachte: er hangt een tweede
+      // Google Maps aan. Als dat traag is, zie je dat hier terug.
+      const begonnen = Date.now();
+      afbreker.current?.abort();
+      spoor('recensie gesloten', { slug });
+      meetTraag('recensie opruimen', begonnen, 150);
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [slug]);
 
@@ -213,7 +222,15 @@ export default function RestaurantDetailScreen() {
               recensie geen aanrakingen meer doorgaf. */}
           <TouchableOpacity
             style={[styles.floatBtn, styles.terugBtn, { top: insets.top + Spacing.sm }]}
-            onPress={() => router.back()}
+            onPress={() => {
+              // Gemeten, niet aangenomen: een hang van vier seconden voelt
+              // precies als een knop die niet reageert, en we weten nog niet
+              // welke van de twee het is.
+              const begonnen = Date.now();
+              spoor('terugknop ingedrukt');
+              router.back();
+              meetTraag('router.back()', begonnen, 150);
+            }}
             activeOpacity={0.7}
             hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
             accessibilityRole="button"

@@ -127,3 +127,41 @@ export function meldFout(fout: unknown, waar: string, extra?: Record<string, unk
 
   Sentry.captureException(fouting, { tags: { waar }, extra });
 }
+
+/**
+ * Laat een spoor achter in het kruimelspoor van Sentry.
+ *
+ * Bedoeld voor momenten waarvan we achteraf willen weten of ze gebeurd zijn en
+ * hoe lang ze duurden — niet voor fouten. Ze reizen mee met de volgende
+ * melding en verschijnen onder "Breadcrumbs".
+ *
+ * Reden van bestaan: de klacht "de terugknop doet niets vanaf de tweede zaak"
+ * is vier keer op gevoel verklaard en vier keer mis. Zonder meten blijft het
+ * gissen, en een hang van vier seconden ziet er voor een gebruiker precies zo
+ * uit als een knop die niet reageert.
+ */
+export function spoor(wat: string, data?: Record<string, unknown>): void {
+  if (!FOUTMELDING_AAN) return;
+  try {
+    Sentry.addBreadcrumb({
+      category: 'snackspert',
+      message: wat,
+      level: 'info',
+      data,
+    });
+  } catch {
+    // Een kruimelspoor mag nooit de reden zijn dat er iets stukgaat.
+  }
+}
+
+/**
+ * Meet hoe lang iets duurt en legt dat vast als het de moeite waard is.
+ *
+ * Alles onder de drempel blijft ongemeld: anders verdrinkt het spoor in
+ * metingen van één milliseconde.
+ */
+export function meetTraag(wat: string, begonnenOp: number, drempelMs = 250): void {
+  const duur = Date.now() - begonnenOp;
+  if (duur < drempelMs) return;
+  spoor(`traag: ${wat}`, { duurMs: duur });
+}
