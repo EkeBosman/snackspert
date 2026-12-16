@@ -17,12 +17,12 @@ import { useRestaurants } from '../../hooks/useRestaurants';
 import { useFavorites } from '../../contexts/FavoritesContext';
 import { useEngagement } from '../../contexts/EngagementContext';
 import { useUserLocation } from '../../hooks/useUserLocation';
+import { afstandKm } from '../../utils/afstand';
 import { FilterMenu } from '../../components/FilterMenu';
 import { LocationFilter } from '../../components/LocationFilter';
 import { StarRating } from '../../components/StarRating';
 import { bepaalLand, LAND_VLAGGEN } from '../../utils/land';
 import { Colors, Spacing, FontSize, BorderRadius, Shadow, MAP_INITIAL_REGION } from '../../constants/theme';
-import { groepeer, gebiedOm } from '../../utils/clusters';
 import { Restaurant } from '../../types';
 
 interface LandGroep {
@@ -35,49 +35,39 @@ interface LandGroep {
 type ZaakOpKaart = Restaurant & { latitude: number; longitude: number };
 
 const PIN_RAND = '#222222';   // antraciet
-const PIN_BINNEN = '#FFFFFF'; // wit
 const PIN_STIP = '#F4B400';   // goudgeel
 
 /**
- * Custom kaart-pin: witte druppel met antracietrand en een goudgeel stipje.
- * De kop is een cirkel, de punt een 45° gedraaid vierkant; de cirkel dekt de
- * bovenkant van het vierkant af zodat de rand rond de hele vorm doorloopt.
- * Afgevinkt ('geweest') = goudgele vulling met wit stipje.
- */
-/*
- * Er zat hier kort een ring om de aangetikte pin. Die is er weer uit.
+ * De pin als kant-en-klare afbeelding.
  *
- * react-native-maps tekent een eigen pin niet live, maar maakt er één keer
- * een afbeelding van. Verandert de pin daarna van vorm of maat, dan moet die
- * afbeelding opnieuw worden gemaakt — en dat ging de ene keer goed en de
- * andere keer niet: de pin bleef soms gewoon weg. Een aanwijzing die je niet
- * kunt vertrouwen is erger dan geen aanwijzing.
+ * Hiervoor tekende de app elke pin als een eigen view, en maakte
+ * react-native-maps daar per marker een foto van. Met ~770 markers zijn dat
+ * 770 foto's bij het opstarten, en opnieuw zodra er iets verandert. Dat was
+ * de reden dat de kaart traag aanvoelde, dat pins leeg bleven en dat ze soms
+ * op de verkeerde plek stonden voordat de foto klaar was.
  *
- * Welke zaak je hebt aangetikt blijkt al uit de kaart die eronder openklapt.
+ * Een afbeelding hoeft niet gefotografeerd te worden. Alle markers verwijzen
+ * naar hetzelfde bestand, dus het kost één keer laden in plaats van 770 keer
+ * tekenen. De bestanden komen uit scripts/maak-pin-afbeeldingen.py.
  */
-function MapPin({ bezocht }: { bezocht: boolean }) {
-  const vul = bezocht ? PIN_STIP : PIN_BINNEN;
-  const stip = bezocht ? PIN_BINNEN : PIN_STIP;
-  return (
-    <View style={styles.pinWrap}>
-      <View style={[styles.pinPunt, { backgroundColor: vul }]} />
-      <View style={[styles.pinKop, { backgroundColor: vul }]}>
-        <View style={[styles.pinStip, { backgroundColor: stip }]} />
-      </View>
-    </View>
-  );
-}
+const PIN_GEWOON = require('../../assets/pin.png');
+const PIN_BEZOCHT = require('../../assets/pin-bezocht.png');
 
 /**
- * Marker met een eigen pin-view.
+ * Eén marker per zaak, en ze blijven allemaal staan.
  *
- * tracksViewChanges moet kort AAN staan, anders tekent Android de custom pin
- * niet (de snapshot wordt dan gemaakt voordat de view klaar is → lege marker).
- * Zodra de pin is uitgelijnd zetten we het uit, want met ~750 markers is
- * permanent tracken funest voor de performance. Bij een wijziging (afvinken)
- * tracken we heel even opnieuw zodat de kleur wordt bijgewerkt.
+ * Er zat hier clustering: zaken dicht bij elkaar werden samengevat tot één
+ * bolletje. Dat is er weer uit. Het rooster verschoof bij elke zoomstap,
+ * waardoor markers verdwenen, opnieuw verschenen en zichtbaar verspringen —
+ * en de laag waarmee React Native markers beheert liep erop stuk:
+ *
+ *   NSRangeException — index 45 beyond bounds [0 .. 43]
+ *
+ * Nu verandert de verzameling markers nooit meer. Er komt er niet één bij en
+ * er gaat er niet één af zolang de filters gelijk blijven, dus er valt ook
+ * niets te verspringen.
  */
-function RestaurantMarker({
+const RestaurantMarker = React.memo(function RestaurantMarker({
   restaurant,
   bezocht,
   onPress,
@@ -86,67 +76,18 @@ function RestaurantMarker({
   bezocht: boolean;
   onPress: () => void;
 }) {
-  const [tracks, setTracks] = useState(true);
-  const eersteRender = useRef(true);
-
-  useEffect(() => {
-    if (eersteRender.current) {
-      eersteRender.current = false;
-      return; // eerste snapshot regelt onLayout hieronder
-    }
-    setTracks(true);
-    const t = setTimeout(() => setTracks(false), 300);
-    return () => clearTimeout(t);
-  }, [bezocht]);
-
   return (
     <Marker
       coordinate={{ latitude: restaurant.latitude, longitude: restaurant.longitude }}
       anchor={{ x: 0.5, y: 1 }}
-      tracksViewChanges={tracks}
+      image={bezocht ? PIN_BEZOCHT : PIN_GEWOON}
+      // Niets te volgen: een afbeelding verandert niet uit zichzelf. Dit stond
+      // aan voor de zelfgetekende pin en kostte doorlopend rekenwerk.
+      tracksViewChanges={false}
       onPress={onPress}
-    >
-      <View onLayout={() => setTracks(false)}>
-        <MapPin bezocht={bezocht} />
-      </View>
-    </Marker>
+    />
   );
-}
-
-/** Bolletje dat een groep zaken samenvat; tikken zoomt erop in. */
-function ClusterMarker({
-  latitude,
-  longitude,
-  aantal,
-  onPress,
-}: {
-  latitude: number;
-  longitude: number;
-  aantal: number;
-  onPress: () => void;
-}) {
-  const [tracks, setTracks] = useState(true);
-
-  // Groter naarmate er meer in zit, maar begrensd: anders bedekt Amsterdam
-  // het halve land.
-  const maat = aantal >= 100 ? 54 : aantal >= 25 ? 46 : 38;
-
-  return (
-    <Marker
-      coordinate={{ latitude, longitude }}
-      anchor={{ x: 0.5, y: 0.5 }}
-      tracksViewChanges={tracks}
-      onPress={onPress}
-    >
-      <View
-        onLayout={() => setTracks(false)}
-        style={[styles.cluster, { width: maat, height: maat, borderRadius: maat / 2 }]}
-      >
-        <Text style={styles.clusterText}>{aantal}</Text>
-      </View>
-    </Marker>
-  );
-}
+});
 
 export default function MapScreen() {
   const {
@@ -283,23 +224,43 @@ export default function MapScreen() {
   const buitenBeeld = heeftFilter && restaurantsOpKaart.length > 0 && aantalInBeeld === 0;
 
   /**
-   * Wat er daadwerkelijk op de kaart komt te staan.
+   * Bij het openen meteen naar de buurt van de gebruiker.
    *
-   * Alles buiten beeld valt af, en wat dicht bij elkaar ligt wordt samengevat
-   * tot één bolletje. Tot aan deze wijziging tekende de kaart alle ~770 pins
-   * tegelijk, ook die ver buiten beeld — en dat tabblad blijft in leven
-   * terwijl je in de lijst zit.
+   * Heel Nederland in beeld zegt weinig: je ziet een land vol pins en moet
+   * zelf gaan zoeken waar je bent. Dit vraagt eenmalig de locatie en zoomt
+   * daarnaartoe.
+   *
+   * Met één voorbehoud: alleen als er ook echt iets in de buurt staat. Zit je
+   * in Spanje, dan zou inzoomen een lege kaart opleveren, en dan is het
+   * landelijke beeld nuttiger. Gebeurt er niets — geweigerd, mislukt, of niets
+   * in de buurt — dan blijft alles zoals het was.
    */
-  const groepen = useMemo(
-    () => groepeer(restaurantsOpKaart, zichtbaarGebied ?? MAP_INITIAL_REGION, r => r.slug),
-    [restaurantsOpKaart, zichtbaarGebied]
-  );
+  const beginZoomGedaan = useRef(false);
+  useEffect(() => {
+    if (beginZoomGedaan.current) return;
+    if (restaurantsOpKaart.length === 0) return; // nog niets geladen
+    beginZoomGedaan.current = true;
 
-  /** Tik je op een bolletje, dan zoomen we in tot het uiteenvalt. */
-  const zoomOpCluster = useCallback((leden: ZaakOpKaart[]) => {
-    const gebied = gebiedOm(leden);
-    if (gebied) mapRef.current?.animateToRegion(gebied, 400);
-  }, []);
+    let afgebroken = false;
+    (async () => {
+      const c = await vraagLocatie();
+      if (!c || afgebroken) return;
+
+      const dichtstbij = Math.min(
+        ...restaurantsOpKaart.map(r => afstandKm(c.latitude, c.longitude, r.latitude, r.longitude))
+      );
+      if (dichtstbij > 60) return; // niets in de buurt: laat het landelijke beeld staan
+
+      mapRef.current?.animateToRegion(
+        { latitude: c.latitude, longitude: c.longitude, latitudeDelta: 0.09, longitudeDelta: 0.09 },
+        600
+      );
+    })();
+
+    return () => {
+      afgebroken = true;
+    };
+  }, [restaurantsOpKaart, vraagLocatie]);
 
   const handleCalloutPress = (restaurant: Restaurant) => {
     router.push({
@@ -422,24 +383,14 @@ export default function MapScreen() {
         mapType="standard"
         onRegionChangeComplete={gebiedGewijzigd}
       >
-        {groepen.map(groep =>
-          groep.leden.length === 1 ? (
-            <RestaurantMarker
-              key={groep.sleutel}
-              restaurant={groep.leden[0]}
-              bezocht={isVisited(groep.leden[0].id)}
-              onPress={() => setSelectedRestaurant(groep.leden[0])}
-            />
-          ) : (
-            <ClusterMarker
-              key={groep.sleutel}
-              latitude={groep.latitude}
-              longitude={groep.longitude}
-              aantal={groep.leden.length}
-              onPress={() => zoomOpCluster(groep.leden)}
-            />
-          )
-        )}
+        {restaurantsOpKaart.map(restaurant => (
+          <RestaurantMarker
+            key={restaurant.slug}
+            restaurant={restaurant}
+            bezocht={isVisited(restaurant.id)}
+            onPress={() => setSelectedRestaurant(restaurant)}
+          />
+        ))}
       </MapView>
 
       {/* Zwevende knoppen (verspringen naar boven als de popup open is) */}
@@ -606,18 +557,6 @@ const styles = StyleSheet.create({
     fontSize: FontSize.xs,
     color: Colors.categoryText,
   },
-  cluster: {
-    alignItems: 'center',
-    justifyContent: 'center',
-    backgroundColor: PIN_STIP,
-    borderWidth: 2,
-    borderColor: PIN_RAND,
-  },
-  clusterText: {
-    fontWeight: '800',
-    color: PIN_RAND,
-    fontSize: FontSize.sm,
-  },
   buitenBeeldBalk: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -652,37 +591,6 @@ const styles = StyleSheet.create({
   loadingSmall: {
     fontSize: FontSize.xs,
     color: Colors.textLight,
-  },
-  pinWrap: {
-    width: 28,
-    height: 30,
-    alignItems: 'center',
-  },
-  pinKop: {
-    position: 'absolute',
-    top: 0,
-    width: 24,
-    height: 24,
-    borderRadius: 12,
-    borderWidth: 1.5,
-    borderColor: PIN_RAND,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...Shadow.sm,
-  },
-  pinStip: {
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-  },
-  pinPunt: {
-    position: 'absolute',
-    top: 13,
-    width: 13,
-    height: 13,
-    borderWidth: 1.5,
-    borderColor: PIN_RAND,
-    transform: [{ rotate: '45deg' }],
   },
   controls: {
     position: 'absolute',
