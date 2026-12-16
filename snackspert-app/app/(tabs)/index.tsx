@@ -108,7 +108,7 @@ export default function MapScreen() {
   } = useRestaurants();
   const { isFavorite, toggleFavorite, isVisited, toggleVisited } = useFavorites();
   const { markActie } = useEngagement();
-  const { request: vraagLocatie } = useUserLocation();
+  const { coords: mijnLocatie, request: vraagLocatie } = useUserLocation();
   const mapRef = useRef<MapView>(null);
   const insets = useSafeAreaInsets();
   const [selectedRestaurant, setSelectedRestaurant] = useState<Restaurant | null>(null);
@@ -234,33 +234,45 @@ export default function MapScreen() {
    * in Spanje, dan zou inzoomen een lege kaart opleveren, en dan is het
    * landelijke beeld nuttiger. Gebeurt er niets — geweigerd, mislukt, of niets
    * in de buurt — dan blijft alles zoals het was.
+   *
+   * Let op de opsplitsing in twee effecten. In één effect stond de lijst met
+   * zaken bij de afhankelijkheden, en die verandert terwijl de app nog laadt.
+   * Het effect werd dan opnieuw opgezet terwijl we op de locatie wachtten, het
+   * opruimen brak het antwoord af, en de vlag hierboven stond al — dus het
+   * gebeurde nooit meer. Vandaar: vragen staat los van gebruiken.
    */
+  // Vraag de locatie één keer bij het openen. Los van de gegevens, want die
+  // blijven nog even binnendruppelen en dat mag dit niet onderbreken.
+  useEffect(() => {
+    void vraagLocatie();
+  }, [vraagLocatie]);
+
   const beginZoomGedaan = useRef(false);
   useEffect(() => {
     if (beginZoomGedaan.current) return;
-    if (restaurantsOpKaart.length === 0) return; // nog niets geladen
+    // Allebei nodig: zonder zaken weten we niet of er iets in de buurt is.
+    if (!mijnLocatie || restaurantsOpKaart.length === 0) return;
     beginZoomGedaan.current = true;
 
-    let afgebroken = false;
-    (async () => {
-      const c = await vraagLocatie();
-      if (!c || afgebroken) return;
+    const dichtstbij = Math.min(
+      ...restaurantsOpKaart.map(r =>
+        afstandKm(mijnLocatie.latitude, mijnLocatie.longitude, r.latitude, r.longitude)
+      )
+    );
+    // Niets in de buurt (in het buitenland bijvoorbeeld): dan is het
+    // landelijke beeld nuttiger dan een lege kaart.
+    if (dichtstbij > 60) return;
 
-      const dichtstbij = Math.min(
-        ...restaurantsOpKaart.map(r => afstandKm(c.latitude, c.longitude, r.latitude, r.longitude))
-      );
-      if (dichtstbij > 60) return; // niets in de buurt: laat het landelijke beeld staan
-
-      mapRef.current?.animateToRegion(
-        { latitude: c.latitude, longitude: c.longitude, latitudeDelta: 0.09, longitudeDelta: 0.09 },
-        600
-      );
-    })();
-
-    return () => {
-      afgebroken = true;
-    };
-  }, [restaurantsOpKaart, vraagLocatie]);
+    mapRef.current?.animateToRegion(
+      {
+        latitude: mijnLocatie.latitude,
+        longitude: mijnLocatie.longitude,
+        latitudeDelta: 0.09,
+        longitudeDelta: 0.09,
+      },
+      600
+    );
+  }, [mijnLocatie, restaurantsOpKaart]);
 
   const handleCalloutPress = (restaurant: Restaurant) => {
     router.push({
