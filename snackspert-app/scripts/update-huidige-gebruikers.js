@@ -24,63 +24,52 @@ const { spawnSync } = require('child_process');
 
 const APP_JSON = path.join(__dirname, '..', 'app.json');
 
-// De versie die nu in de App Store staat. Breng je een nieuwe versie uit, dan
-// verandert deze mee.
-const LIVE_VERSIE = '1.0.1';
-
 /**
- * Plugins die in dit project staan maar nog NIET in de app in de winkel.
+ * Elke app-versie die op dit moment bij gebruikers op het toestel staat.
  *
- * Een plugin telt mee in de vingerafdruk. Voeg je er een toe, dan wijkt dit
- * project af van wat er op telefoons staat en komt er niets meer aan — ook
- * geen spoedreparatie. Door ze hier te noemen haalt dit script ze er tijdens
- * het publiceren even uit, zodat een fix de huidige gebruikers wél bereikt.
+ * Er zijn er bijna altijd meer dan één: wie net heeft bijgewerkt zit op de
+ * nieuwste, de rest nog op de vorige. Een update bereikt alleen de versie
+ * waarvan de vingerafdruk klopt, dus dit script publiceert voor elke versie
+ * in deze lijst apart. Laat je er een weg, dan krijgt die groep stilzwijgend
+ * niets — en dat is precies hoe je een reparatie aan de helft van je
+ * gebruikers mist.
  *
- * Zodra de build mét die plugin in de winkel staat, haal je hem hier weg en
- * werk je LIVE_VINGERAFDRUKKEN bij.
+ * Per versie:
+ *  - versie          wat er in app.json moet staan voor die build
+ *  - zonderPlugins   plugins die in dit project zitten maar nog niet in die
+ *                    build; ze tellen mee in de vingerafdruk en moeten er
+ *                    tijdens het publiceren dus even uit
+ *  - vingerafdrukken per platform, overgenomen uit het veld "Fingerprint" van
+ *                    de build zelf. Niet hier uitrekenen: dan vergelijkt de
+ *                    controle het project met zichzelf en slaat hij nooit
+ *                    meer aan.
+ *
+ *     npx eas-cli build:list --platform ios --limit 1
+ *
+ * Een versie die niemand meer draait haal je weg. Een lege vingerafdruk
+ * betekent: op dat platform staat deze versie niet in de winkel.
  */
-const LIVE_ZONDER_PLUGINS = ['@sentry/react-native/expo'];
+const WINKELVERSIES = [
+  {
+    versie: '1.0.2',
+    zonderPlugins: [],
+    vingerafdrukken: {
+      ios: '0d7bb72cd115016f126512347cda8433f6f079c2',
+      android: '',
+    },
+  },
+  {
+    versie: '1.0.1',
+    zonderPlugins: ['@sentry/react-native/expo'],
+    vingerafdrukken: {
+      ios: 'ac2ca8ca17f905eb1094ddb9bfa0232635ba359f',
+      android: '',
+    },
+  },
+];
+
 const BRANCH = 'production';
 const KANAAL = 'production';
-
-/**
- * De vingerafdruk van de app die nu in de App Store staat.
- *
- * Komt die van dit project daar niet mee overeen, dan weigert elke
- * geïnstalleerde app de update — zonder foutmelding, want vanuit de app gezien
- * is er niets nieuws. Dat is twee keer gebeurd: één keer door een regel in
- * .gitignore, één keer door een script in package.json. Allebei tellen ze mee.
- *
- * Daarom controleert dit script het vooraf in plaats van achteraf te
- * ontdekken dat er niets is aangekomen.
- *
- * Per platform, want iOS en Android hebben elk hun eigen vingerafdruk. Een
- * leeg veld betekent: daar staat nog niets in de winkel, dus niets te
- * controleren.
- *
- * Bij een nieuwe versie in de winkel moet de waarde mee veranderen. Neem hem
- * over uit het veld "Fingerprint" van de build die je hebt ingezonden:
- *
- *   npx eas-cli build:list --platform ios --limit 1
- *   npx eas-cli build:list --platform android --limit 1
- *
- * Reken hem niet hier uit met fingerprint:generate. Dan vergelijkt deze
- * controle dit project met zichzelf, slaat hij nooit meer aan, en haal je de
- * reden weg waarom hij bestaat.
- */
-const LIVE_VINGERAFDRUKKEN = {
-  ios: 'ac2ca8ca17f905eb1094ddb9bfa0232635ba359f',
-  // Nog geen Android-app in de Play Store. Zodra die er is: de waarde uit
-  // build:list hier neerzetten, dan controleert dit script hem vanzelf mee.
-  android: '',
-};
-
-/** De platforms waar iets van in de winkel staat. */
-function levendePlatforms() {
-  return Object.entries(LIVE_VINGERAFDRUKKEN)
-    .filter(([, waarde]) => waarde)
-    .map(([naam]) => naam);
-}
 
 /** Wat telt er mee in die vingerafdruk — handig bij een mismatch. */
 const TELT_MEE = [
@@ -111,17 +100,24 @@ function lees() {
 /** De oorspronkelijke tekst van app.json, om later byte-voor-byte terug te zetten. */
 const APP_JSON_ORIGINEEL = fs.readFileSync(APP_JSON, 'utf8');
 
-/** Zet app.json tijdelijk in de staat van de app die in de winkel staat. */
-function zetLiveStaat() {
-  const config = lees();
-  config.expo.version = LIVE_VERSIE;
-  if (LIVE_ZONDER_PLUGINS.length > 0 && Array.isArray(config.expo.plugins)) {
+/** Zet app.json tijdelijk in de staat van één winkelversie. */
+function zetStaat(winkelversie) {
+  const config = JSON.parse(APP_JSON_ORIGINEEL);
+  config.expo.version = winkelversie.versie;
+  if (winkelversie.zonderPlugins.length > 0 && Array.isArray(config.expo.plugins)) {
     config.expo.plugins = config.expo.plugins.filter(p => {
       const naam = Array.isArray(p) ? p[0] : p;
-      return !LIVE_ZONDER_PLUGINS.includes(naam);
+      return !winkelversie.zonderPlugins.includes(naam);
     });
   }
   fs.writeFileSync(APP_JSON, JSON.stringify(config, null, 2) + '\n');
+}
+
+/** De platforms waarvoor deze winkelversie in de winkel staat. */
+function platformsVan(winkelversie) {
+  return Object.entries(winkelversie.vingerafdrukken)
+    .filter(([, waarde]) => waarde)
+    .map(([naam]) => naam);
 }
 
 const bericht = process.argv[2];
@@ -132,10 +128,6 @@ if (!bericht) {
 }
 
 const oorspronkelijk = lees().expo.version;
-
-if (oorspronkelijk === LIVE_VERSIE) {
-  console.log(`app.json staat al op ${LIVE_VERSIE}; niets om te wisselen.\n`);
-}
 
 // Ook bij Ctrl+C de versie terugzetten.
 let hersteld = false;
@@ -148,36 +140,56 @@ const herstel = () => {
 process.on('SIGINT', () => { herstel(); process.exit(130); });
 process.on('SIGTERM', () => { herstel(); process.exit(143); });
 
-async function publiceer() {
-  if (oorspronkelijk !== LIVE_VERSIE || LIVE_ZONDER_PLUGINS.length > 0) {
-    console.log(`app.json tijdelijk op de staat van de winkelversie (${LIVE_VERSIE}) ...`);
-    if (LIVE_ZONDER_PLUGINS.length > 0) {
-      console.log(`  zonder: ${LIVE_ZONDER_PLUGINS.join(', ')}`);
+async function publiceerAlles() {
+  let gelukt = 0;
+
+  for (const winkelversie of WINKELVERSIES) {
+    const platforms = platformsVan(winkelversie);
+    if (platforms.length === 0) continue;
+
+    console.log(`\n── versie ${winkelversie.versie} (${platforms.join(', ')}) ──`);
+    if (winkelversie.zonderPlugins.length > 0) {
+      console.log(`   zonder: ${winkelversie.zonderPlugins.join(', ')}`);
     }
-    zetLiveStaat();
+    zetStaat(winkelversie);
+
+    if (!(await publiceerVoor(winkelversie, platforms))) {
+      console.error('\nGestopt. De versies hierna zijn niet meer geprobeerd.');
+      process.exitCode = 1;
+      return;
+    }
+    gelukt++;
   }
 
-  for (const platform of levendePlatforms()) {
+  if (gelukt === 0) {
+    console.error('Geen enkele winkelversie had een vingerafdruk; er is niets verstuurd.');
+    process.exitCode = 1;
+  } else {
+    console.log(`\n✅ Klaar: ${gelukt} van de ${WINKELVERSIES.length} versies bediend.`);
+  }
+}
+
+/** Publiceert voor één winkelversie. Geeft false als er iets misging. */
+async function publiceerVoor(winkelversie, platforms) {
+  for (const platform of platforms) {
     const huidig = vingerafdruk(platform);
     if (!huidig) {
-      console.log(`(vingerafdruk van ${platform} niet te bepalen — controleer na afloop zelf of hij aankomt)`);
+      console.log(`   (vingerafdruk van ${platform} niet te bepalen — controleer na afloop zelf)`);
       continue;
     }
-    if (huidig !== LIVE_VINGERAFDRUKKEN[platform]) {
+    if (huidig !== winkelversie.vingerafdrukken[platform]) {
       console.error(`\n⛔ Gestopt: deze update zou op ${platform} niet aankomen.\n`);
-      console.error(`   verwacht : ${LIVE_VINGERAFDRUKKEN[platform]}`);
+      console.error(`   verwacht : ${winkelversie.vingerafdrukken[platform]}`);
       console.error(`   nu       : ${huidig}\n`);
       console.error('   Er is iets gewijzigd dat meetelt in de vingerafdruk, en dan');
       console.error('   weigert elke geïnstalleerde app de update. Meestal een van deze:\n');
       for (const t of TELT_MEE) console.error(`     - ${t}`);
-      console.error('\n   Draai dit terug, of werk LIVE_VINGERAFDRUKKEN bij als er een');
-      console.error('   nieuwe versie in de winkel staat.\n');
-      process.exitCode = 1;
-      return;
+      console.error('\n   Draai dit terug, of werk WINKELVERSIES bij als er een nieuwe');
+      console.error('   versie in de winkel staat.\n');
+      return false;
     }
   }
 
-  console.log(`Publiceren naar branch "${BRANCH}" ...\n`);
   const r = spawnSync(
     'npx',
     ['eas-cli', 'update', '--branch', BRANCH, '--message', bericht],
@@ -185,13 +197,14 @@ async function publiceer() {
   );
 
   if (r.status !== 0) {
-    console.error('\nPubliceren is niet gelukt. Er is niets verstuurd.');
-    process.exitCode = r.status ?? 1;
-  } else {
-    console.log('\n✅ Gepubliceerd.');
-    await controleerUitlevering();
-    stuurSourceMaps();
+    console.error(`\nPubliceren voor ${winkelversie.versie} is niet gelukt.`);
+    return false;
   }
+
+  console.log(`\n✅ ${winkelversie.versie} gepubliceerd.`);
+  await controleerUitlevering(winkelversie, platforms);
+  stuurSourceMaps();
+  return true;
 }
 
 /**
@@ -233,12 +246,12 @@ function stuurSourceMaps() {
  *
  * Dit stelt dezelfde vraag als de app zelf stelt, zodat je het meteen weet.
  */
-async function controleerUitlevering() {
+async function controleerUitlevering(winkelversie, platforms) {
   const url = lees().expo.updates && lees().expo.updates.url;
   if (!url) return;
 
-  for (const platform of levendePlatforms()) {
-    await controleerPlatform(url, platform, LIVE_VINGERAFDRUKKEN[platform]);
+  for (const platform of platforms) {
+    await controleerPlatform(url, platform, winkelversie.vingerafdrukken[platform]);
   }
 }
 
@@ -280,7 +293,7 @@ async function controleerPlatform(url, platform, runtime) {
     // Geen update voor deze runtime. Precies de stille mislukking waar dit
     // script voor bestaat: publiceren lukt, uitleveren gebeurt nooit.
     console.error(`   De server kent geen update voor runtime ${runtime}.`);
-    console.error(`   Meestal klopt LIVE_VINGERAFDRUKKEN.${platform} in dit bestand dan`);
+    console.error(`   Meestal klopt de vingerafdruk voor ${platform} in WINKELVERSIES dan`);
     console.error('   niet met de build die in de winkel staat. Haal de juiste waarde');
     console.error('   op uit het veld "Fingerprint" van:');
     console.error(`     npx eas-cli build:list --platform ${platform} --limit 1\n`);
@@ -294,7 +307,7 @@ async function controleerPlatform(url, platform, runtime) {
 
 (async () => {
   try {
-    await publiceer();
+    await publiceerAlles();
   } finally {
     herstel();
   }

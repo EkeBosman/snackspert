@@ -63,13 +63,19 @@ Twee mogelijke uitkomsten in Sentry:
 
 ## Na het inzenden: niet vergeten
 
-Zodra 1.0.2 **live** staat in de App Store moet dit bij in
-`scripts/update-huidige-gebruikers.js`:
+1.0.2 staat inmiddels live. In `scripts/update-huidige-gebruikers.js` staat nu
+een **lijst** met elke versie die bij gebruikers op het toestel staat, en het
+script publiceert voor elk ervan apart. Zolang mensen nog op 1.0.1 zitten,
+blijven beide in die lijst staan:
 
 ```js
-const LIVE_VERSIE = '1.0.2';
-const LIVE_VINGERAFDRUK = '<het veld Fingerprint van de build>';
+const WINKELVERSIES = [
+  { versie: '1.0.2', zonderPlugins: [], ... },
+  { versie: '1.0.1', zonderPlugins: ['@sentry/react-native/expo'], ... },
+];
 ```
+
+Haal 1.0.1 eruit zodra vrijwel niemand er meer op zit.
 
 Haal die waarde op met:
 
