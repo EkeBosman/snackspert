@@ -95,9 +95,11 @@ const STANDAARD: Required<GroepeerOpties> = {
  */
 export function vakMaat(latitudeDelta: number, fijnheid: number): number {
   const veilig = Math.max(latitudeDelta, 1e-6);
-  // Rond het zoomniveau af op hele stappen, zodat kleine zoombewegingen niets
-  // veranderen en alleen een echte stap het rooster verspringt.
-  const niveau = Math.round(Math.log2(360 / veilig)) + fijnheid;
+  // Afronden op stappen van twee zoomniveaus. Elke stap is een moment waarop
+  // het rooster verspringt en dus élke marker wordt vervangen — het enige
+  // gewissel dat we niet kunnen wegnemen. Door ze te halveren halveren we ook
+  // hoe vaak dat gebeurt bij doorzoomen.
+  const niveau = 2 * Math.round(Math.log2(360 / veilig) / 2) + fijnheid;
   return 360 / Math.pow(2, Math.min(Math.max(niveau, 0), 30));
 }
 

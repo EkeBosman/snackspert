@@ -164,6 +164,35 @@ function main(): number {
     metHoogMinimum.every(g => g.leden.length === 1)
   );
 
+  console.log('\ndoorzoomen');
+  // Elke roosterwissel is een moment waarop álle markers worden vervangen —
+  // het enige gewissel dat niet weg te nemen is. Hoe minder, hoe beter.
+  let vorige: number | null = null;
+  let wissels = 0;
+  for (let d = 0.4; d > 0.002; d *= 0.85) {
+    const maat = vakMaat(d, 3);
+    if (vorige !== null && maat !== vorige) wissels++;
+    vorige = maat;
+  }
+  meld('roosterwissels van heel Amsterdam tot straatniveau', wissels);
+  check('hooguit zes roosterwissels bij doorzoomen', wissels <= 6, `${wissels} wissels`);
+
+  // En het mag nooit gebeuren dat je op een zaak inzoomt en hij verdwijnt.
+  const doel = zaken.find(z => z.slug === 't-fritkotje') ?? zaken[0];
+  const verdwenen = [0.05, 0.02, 0.01, 0.005, 0.002, 0.001, 0.0005].filter(d => {
+    const r = groepeer(
+      zaken,
+      { latitude: doel.latitude, longitude: doel.longitude, latitudeDelta: d, longitudeDelta: d },
+      sleutel
+    );
+    return !r.some(g => g.leden.some(l => l.slug === doel.slug));
+  });
+  check(
+    'inzoomen op een zaak laat hem niet verdwijnen',
+    verdwenen.length === 0,
+    `weg bij delta ${verdwenen.join(', ')}`
+  );
+
   console.log('\nvakmaat');
   check('vakken worden kleiner bij inzoomen', vakMaat(0.05, 6) < vakMaat(3.2, 6));
   check('dezelfde zoom geeft dezelfde maat', vakMaat(3.2, 6) === vakMaat(3.2, 6));

@@ -240,6 +240,27 @@ export default function MapScreen() {
   // te gaan — in plaats van het ongevraagd te doen.
   const [zichtbaarGebied, setZichtbaarGebied] = useState<Region | null>(null);
 
+  /**
+   * Het zichtbare gebied pas bijwerken als de kaart stilligt.
+   *
+   * Bij knijpen om in te zoomen vuurt de kaart dit meerdere keren achter
+   * elkaar af. Elke keer wordt het rooster opnieuw bepaald, en bij een
+   * zoomstap betekent dat: alle markers weg, alle markers terug. Dat is
+   * precies het gewissel waar de kaartlaag van React Native op stukliep.
+   *
+   * Met deze pauze levert één zoombeweging één herberekening op in plaats van
+   * een handvol. Een kwart seconde is kort genoeg om niet traag te voelen.
+   */
+  const gebiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const gebiedGewijzigd = useCallback((gebied: Region) => {
+    if (gebiedTimer.current) clearTimeout(gebiedTimer.current);
+    gebiedTimer.current = setTimeout(() => setZichtbaarGebied(gebied), 250);
+  }, []);
+
+  useEffect(() => () => {
+    if (gebiedTimer.current) clearTimeout(gebiedTimer.current);
+  }, []);
+
   const heeftFilter =
     filters.categorieen.length > 0 ||
     filters.dieten.length > 0 ||
@@ -399,7 +420,7 @@ export default function MapScreen() {
         showsMyLocationButton={false}
         showsCompass
         mapType="standard"
-        onRegionChangeComplete={setZichtbaarGebied}
+        onRegionChangeComplete={gebiedGewijzigd}
       >
         {groepen.map(groep =>
           groep.leden.length === 1 ? (
