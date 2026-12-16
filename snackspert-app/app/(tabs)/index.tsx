@@ -22,6 +22,7 @@ import { LocationFilter } from '../../components/LocationFilter';
 import { StarRating } from '../../components/StarRating';
 import { bepaalLand, LAND_VLAGGEN } from '../../utils/land';
 import { Colors, Spacing, FontSize, BorderRadius, Shadow, MAP_INITIAL_REGION } from '../../constants/theme';
+import { groepeer, gebiedOm } from '../../utils/clusters';
 import { Restaurant } from '../../types';
 
 interface LandGroep {
@@ -29,6 +30,9 @@ interface LandGroep {
   vlag: string;
   restaurants: Restaurant[];
 }
+
+/** Een zaak waarvan vaststaat dat hij op de kaart kan: coördinaten bekend. */
+type ZaakOpKaart = Restaurant & { latitude: number; longitude: number };
 
 const PIN_RAND = '#222222';   // antraciet
 const PIN_BINNEN = '#FFFFFF'; // wit
@@ -40,7 +44,20 @@ const PIN_STIP = '#F4B400';   // goudgeel
  * bovenkant van het vierkant af zodat de rand rond de hele vorm doorloopt.
  * Afgevinkt ('geweest') = goudgele vulling met wit stipje.
  */
-function MapPin({ bezocht }: { bezocht: boolean }) {
+function MapPin({ bezocht, geselecteerd }: { bezocht: boolean; geselecteerd?: boolean }) {
+  // Aangetikt: een ring eromheen, zodat je hem terugvindt tussen de buren.
+  // Zonder dat gebeurde er zichtbaar niets als je op een pin drukte.
+  if (geselecteerd) {
+    return (
+      <View style={styles.pinRing}>
+        <MapPinVorm bezocht={bezocht} />
+      </View>
+    );
+  }
+  return <MapPinVorm bezocht={bezocht} />;
+}
+
+function MapPinVorm({ bezocht }: { bezocht: boolean }) {
   const vul = bezocht ? PIN_STIP : PIN_BINNEN;
   const stip = bezocht ? PIN_BINNEN : PIN_STIP;
   return (
@@ -65,10 +82,12 @@ function MapPin({ bezocht }: { bezocht: boolean }) {
 function RestaurantMarker({
   restaurant,
   bezocht,
+  geselecteerd,
   onPress,
 }: {
   restaurant: Restaurant;
   bezocht: boolean;
+  geselecteerd: boolean;
   onPress: () => void;
 }) {
   const [tracks, setTracks] = useState(true);
@@ -82,7 +101,7 @@ function RestaurantMarker({
     setTracks(true);
     const t = setTimeout(() => setTracks(false), 300);
     return () => clearTimeout(t);
-  }, [bezocht]);
+  }, [bezocht, geselecteerd]);
 
   return (
     <Marker
@@ -90,9 +109,46 @@ function RestaurantMarker({
       anchor={{ x: 0.5, y: 1 }}
       tracksViewChanges={tracks}
       onPress={onPress}
+      // Aangetikt bovenop de rest, anders verdwijnt de ring achter een buur.
+      zIndex={geselecteerd ? 2 : 1}
     >
       <View onLayout={() => setTracks(false)}>
-        <MapPin bezocht={bezocht} />
+        <MapPin bezocht={bezocht} geselecteerd={geselecteerd} />
+      </View>
+    </Marker>
+  );
+}
+
+/** Bolletje dat een groep zaken samenvat; tikken zoomt erop in. */
+function ClusterMarker({
+  latitude,
+  longitude,
+  aantal,
+  onPress,
+}: {
+  latitude: number;
+  longitude: number;
+  aantal: number;
+  onPress: () => void;
+}) {
+  const [tracks, setTracks] = useState(true);
+
+  // Groter naarmate er meer in zit, maar begrensd: anders bedekt Amsterdam
+  // het halve land.
+  const maat = aantal >= 100 ? 54 : aantal >= 25 ? 46 : 38;
+
+  return (
+    <Marker
+      coordinate={{ latitude, longitude }}
+      anchor={{ x: 0.5, y: 0.5 }}
+      tracksViewChanges={tracks}
+      onPress={onPress}
+    >
+      <View
+        onLayout={() => setTracks(false)}
+        style={[styles.cluster, { width: maat, height: maat, borderRadius: maat / 2 }]}
+      >
+        <Text style={styles.clusterText}>{aantal}</Text>
       </View>
     </Marker>
   );
@@ -125,7 +181,14 @@ export default function MapScreen() {
 
   // Alleen restaurants met coördinaten tonen op de kaart.
   const restaurantsOpKaart = useMemo(
-    () => filteredRestaurants.filter(r => r.latitude && r.longitude),
+    () =>
+      // Met een typepredicaat in plaats van een losse filter: daarna weet
+      // TypeScript dat deze zaken écht coördinaten hebben, en zijn de
+      // uitroeptekens verderop niet meer nodig.
+      filteredRestaurants.filter(
+        (r): r is ZaakOpKaart =>
+          typeof r.latitude === 'number' && typeof r.longitude === 'number'
+      ),
     [filteredRestaurants]
   );
 
@@ -203,6 +266,25 @@ export default function MapScreen() {
   }, [restaurantsOpKaart, zichtbaarGebied]);
 
   const buitenBeeld = heeftFilter && restaurantsOpKaart.length > 0 && aantalInBeeld === 0;
+
+  /**
+   * Wat er daadwerkelijk op de kaart komt te staan.
+   *
+   * Alles buiten beeld valt af, en wat dicht bij elkaar ligt wordt samengevat
+   * tot één bolletje. Tot aan deze wijziging tekende de kaart alle ~770 pins
+   * tegelijk, ook die ver buiten beeld — en dat tabblad blijft in leven
+   * terwijl je in de lijst zit.
+   */
+  const groepen = useMemo(
+    () => groepeer(restaurantsOpKaart, zichtbaarGebied ?? MAP_INITIAL_REGION, r => r.slug),
+    [restaurantsOpKaart, zichtbaarGebied]
+  );
+
+  /** Tik je op een bolletje, dan zoomen we in tot het uiteenvalt. */
+  const zoomOpCluster = useCallback((leden: ZaakOpKaart[]) => {
+    const gebied = gebiedOm(leden);
+    if (gebied) mapRef.current?.animateToRegion(gebied, 400);
+  }, []);
 
   const handleCalloutPress = (restaurant: Restaurant) => {
     router.push({
@@ -325,14 +407,25 @@ export default function MapScreen() {
         mapType="standard"
         onRegionChangeComplete={setZichtbaarGebied}
       >
-        {restaurantsOpKaart.map(restaurant => (
-          <RestaurantMarker
-            key={restaurant.id}
-            restaurant={restaurant}
-            bezocht={isVisited(restaurant.id)}
-            onPress={() => setSelectedRestaurant(restaurant)}
-          />
-        ))}
+        {groepen.map(groep =>
+          groep.leden.length === 1 ? (
+            <RestaurantMarker
+              key={groep.sleutel}
+              restaurant={groep.leden[0]}
+              bezocht={isVisited(groep.leden[0].id)}
+              geselecteerd={selectedRestaurant?.id === groep.leden[0].id}
+              onPress={() => setSelectedRestaurant(groep.leden[0])}
+            />
+          ) : (
+            <ClusterMarker
+              key={groep.sleutel}
+              latitude={groep.latitude}
+              longitude={groep.longitude}
+              aantal={groep.leden.length}
+              onPress={() => zoomOpCluster(groep.leden)}
+            />
+          )
+        )}
       </MapView>
 
       {/* Zwevende knoppen (verspringen naar boven als de popup open is) */}
@@ -498,6 +591,26 @@ const styles = StyleSheet.create({
     paddingBottom: Spacing.sm,
     fontSize: FontSize.xs,
     color: Colors.categoryText,
+  },
+  // Ring om de aangetikte pin, zodat zichtbaar is welke je koos.
+  pinRing: {
+    padding: 4,
+    borderRadius: 999,
+    backgroundColor: 'rgba(237,170,45,0.35)',
+    borderWidth: 2,
+    borderColor: PIN_RAND,
+  },
+  cluster: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: PIN_STIP,
+    borderWidth: 2,
+    borderColor: PIN_RAND,
+  },
+  clusterText: {
+    fontWeight: '800',
+    color: PIN_RAND,
+    fontSize: FontSize.sm,
   },
   buitenBeeldBalk: {
     flexDirection: 'row',

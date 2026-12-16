@@ -585,10 +585,14 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
         }
       }
       if (filters.locatie) {
-        const loc = filters.locatie.toLowerCase();
-        if (!r.stad.toLowerCase().includes(loc) && !r.adres.toLowerCase().includes(loc)) {
-          return false;
-        }
+        const loc = filters.locatie.trim().toLowerCase();
+        const stad = r.stad.trim().toLowerCase();
+        // Op de stad vergelijken, niet "komt ergens in het adres voor". Dat
+        // laatste gaf bij Utrecht ook de zaken aan de Utrechtsestraat in
+        // Amsterdam. Alleen als de stad onbekend is valt het terug op het
+        // adres, want dan is er niets beters.
+        const past = stad ? stad === loc : r.adres.toLowerCase().includes(loc);
+        if (!past) return false;
       }
       if (filters.categorieen.length > 0) {
         if (!filters.categorieen.some(c => r.categorieen.includes(c))) {

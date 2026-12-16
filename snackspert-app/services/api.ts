@@ -23,6 +23,28 @@ export const USER_AGENT = 'Snackspert-app/1.0 (+https://snackspert.nl)';
 /**
  * Fetch met timeout - voorkomt eindeloos wachten.
  */
+/**
+ * Maakt het adres uit de recensiepagina leesbaar.
+ *
+ * De opmaak op de site zet een <br> tussen straat en postcode. Dat viel binnen
+ * het stuk dat eruit geknipt wordt, en stond daarna letterlijk in de app:
+ * "Dorpsstraat 34<br>3749 AD Lage Vuursche". Een regelovergang wordt hier een
+ * komma, zodat het adres er hetzelfde uitziet als overal elders in de app —
+ * en zodat de stad er daarna nog uit te halen is.
+ */
+export function schoonAdres(ruw: string): string {
+  return he.decode(
+    ruw
+      .replace(/<br\s*\/?>/gi, ', ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      // Eén komma per scheiding: staat er al een komma vóór de regelovergang,
+      // dan werden het er anders twee ("Straat 1, , 1234 AB Stad").
+      .replace(/(?:\s*,\s*)+/g, ', ')
+      .replace(/(^[\s,]+)|([\s,]+$)/g, '')
+  );
+}
+
 export async function fetchMetTimeout(
   url: string,
   timeout = FETCH_TIMEOUT,
@@ -214,7 +236,7 @@ export async function fetchRestaurantDetail(
   // Adres
   const adresMatch = html.match(/class="innerAddress"[^>]*>([\s\S]*?)<\//);
   if (adresMatch) {
-    result.adres = he.decode(adresMatch[1].trim());
+    result.adres = schoonAdres(adresMatch[1]);
     // Stad extraheren: meestal het laatste deel van het adres na de postcode
     // Bijv. "Straatnaam 1, 1234 AB Amsterdam" → "Amsterdam"
     const stadMatch = result.adres.match(/\d{4}\s*[A-Z]{2}\s+(.+?)$/);

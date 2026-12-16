@@ -17,6 +17,7 @@ import {
   parseFacetOpties,
   splitsAdres,
 } from '../services/lijst';
+import { schoonAdres } from '../services/api';
 
 let mislukt = 0;
 
@@ -82,6 +83,33 @@ var restaurantLocations = [
 </body></html>`;
 
 /* ── Tests ─────────────────────────────────────────────────────── */
+
+console.log('\nschoonAdres — het <br>-adres uit de recensiepagina');
+check('<br> wordt een komma',
+  schoonAdres('Dorpsstraat 34<br>3749 AD Lage Vuursche'),
+  'Dorpsstraat 34, 3749 AD Lage Vuursche');
+check('<br /> met spatie en slash ook',
+  schoonAdres('Kerkstraat 1<br />1017 GA Amsterdam'),
+  'Kerkstraat 1, 1017 GA Amsterdam');
+check('<BR> in hoofdletters ook',
+  schoonAdres('Markt 7<BR>5611 EA Eindhoven'),
+  'Markt 7, 5611 EA Eindhoven');
+check('een gewoon adres blijft ongemoeid',
+  schoonAdres('Londenstraat 48, 2000 Antwerpen, Belgi\u00eb'),
+  'Londenstraat 48, 2000 Antwerpen, Belgi\u00eb');
+check('andere opmaak verdwijnt',
+  schoonAdres('<span>Julianastraat 17</span><br><b>2405 CG</b> Alphen aan den Rijn'),
+  'Julianastraat 17, 2405 CG Alphen aan den Rijn');
+check('entiteiten worden leesbaar',
+  schoonAdres('Caf&eacute;straat 2<br>1000 AA Amsterdam'),
+  'Caf\u00e9straat 2, 1000 AA Amsterdam');
+check('dubbele komma\'s worden er niet van',
+  schoonAdres('Straat 1,<br>1234 AB Stad'),
+  'Straat 1, 1234 AB Stad');
+check('leeg blijft leeg', schoonAdres('<br>'), '');
+check('stad is er daarna nog uit te halen',
+  (schoonAdres('Dorpsstraat 34<br>3749 AD Lage Vuursche').match(/\d{4}\s*[A-Z]{2}\s+(.+?)$/) || [])[1],
+  'Lage Vuursche');
 
 console.log('\nsplitsAdres');
 check('Nederlands adres', splitsAdres('Meeuwenlaan 185 B, 1021 JC Amsterdam'), {
