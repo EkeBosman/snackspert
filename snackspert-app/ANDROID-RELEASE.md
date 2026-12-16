@@ -73,9 +73,15 @@ ondertekening en moet je ze **alle drie** registreren.
 
 1. **API's en services → Inloggegevens** (*APIs & Services → Credentials*)
 2. Klik je Android-sleutel aan
-3. Onder **Applicatiebeperkingen → Android-apps** een regel toevoegen:
-   pakketnaam `nl.snackspert.app` + de gekopieerde SHA-1
+3. Onder **Applicatiebeperkingen → Android-apps** (*Application restrictions →
+   Android apps*) een regel toevoegen:
+   - Pakketnaam: `nl.snackspert.app`
+   - SHA-1: `88:15:82:1F:27:B8:DB:1A:6D:F1:49:0B:A8:3E:2A:03:D1:43:AD:33`
 4. Opslaan
+
+De Android-sleutel is `AIzaSyBBtvh0w6Of1BFAAjE9rssVlfwZTVdE2BI`. Controleer ook
+dat onder **API-beperkingen** de *Maps SDK for Android* is toegestaan, en dat je
+in het juiste project zit — bovenin stond "My First Project".
 
 Daarna staan er **twee** (of vier bij hybride ondertekening).
 
