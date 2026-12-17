@@ -55,7 +55,7 @@ const WINKELVERSIES = [
     zonderPlugins: [],
     vingerafdrukken: {
       ios: '0d7bb72cd115016f126512347cda8433f6f079c2',
-      android: '',
+      android: 'e2ccf6506147bd3557792a336d8c52c8568d9d08',
     },
   },
   {
@@ -63,6 +63,8 @@ const WINKELVERSIES = [
     zonderPlugins: ['@sentry/react-native/expo'],
     vingerafdrukken: {
       ios: 'ac2ca8ca17f905eb1094ddb9bfa0232635ba359f',
+      // Op Android heeft 1.0.1 nooit bestaan: die ging van 1.0.0 (open test,
+      // 8 december) rechtstreeks naar 1.0.2.
       android: '',
     },
   },

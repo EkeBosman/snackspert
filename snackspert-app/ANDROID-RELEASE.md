@@ -191,7 +191,13 @@ als je Android live hebt, moet dat erbij.
 
 ---
 
-## Wat ik nog van je nodig heb
+## Stand van zaken (17 december)
 
-1. De **tweede SHA-1** uit Play Console → Release → Setup → App signing.
-2. De **status van je tracks**: staat er een melding over de gesloten test?
+- ✅ Tweede SHA-1 toegevoegd aan de Maps-sleutel
+- ✅ Nieuwe build (1.0.2, version code 5) gemaakt en gepubliceerd naar de open test
+- ✅ Vingerafdruk `e2ccf650…` staat in het updatescript, dus Android wordt
+  voortaan meegecontroleerd bij elke draadloze update
+- ⏳ **Maps SDK for Android**: staat nog op een streepje. Dat zegt voorlopig
+  niets, want tot nu toe strandde de app vóór de kaart op de 403. Zodra testers
+  de nieuwe build hebben en de kaart bereiken, hoort daar een getal te komen.
+- ⏳ **Productie**: laat de open test eerst een dag staan.
