@@ -15,7 +15,7 @@
  */
 
 import { readFileSync } from 'fs';
-import { mapAppData } from '../services/snackspert';
+import { mapAppData, magOpnieuw } from '../services/snackspert';
 
 let mislukt = 0;
 
@@ -104,6 +104,17 @@ async function main(): Promise<number> {
   meld('zonder coördinaten (krijgen geen pin)', zonderCoord);
   meld('zonder categorie', zonderCat);
   meld('met sterren', data.restaurants.filter(r => r.sterren > 0).length);
+
+  console.log('\nopnieuw proberen of niet');
+  // Dit bepaalt of de app bij een hapering terugvalt op de oude route, en die
+  // doet honderden aanvragen bij de site. Te snel opgeven is dus duur.
+  check('time-out: wel opnieuw', magOpnieuw(null), true);
+  check('503 serverfout: wel opnieuw', magOpnieuw(503), true);
+  check('504 gateway timeout: wel opnieuw', magOpnieuw(504), true);
+  check('403 geblokkeerd: niet opnieuw', magOpnieuw(403), false);
+  check('404 bestaat niet: niet opnieuw', magOpnieuw(404), false);
+  check('429 te druk: niet opnieuw', magOpnieuw(429), false);
+  check('200: niet opnieuw', magOpnieuw(200), false);
 
   console.log('\nsortering op datum');
   const metDatum = data.restaurants.filter(r => r.datum).length;

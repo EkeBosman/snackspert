@@ -20,7 +20,11 @@ import { slugId } from '../utils/id';
  */
 
 const ENDPOINT = 'https://snackspert.nl/wp-json/snackspert/v1/app';
-const TIMEOUT = 20000;
+const TIMEOUT = 15000;
+/** Hoe vaak we het endpoint proberen voordat we het opgeven. */
+const POGINGEN = 3;
+/** Pauze na een mislukte poging; loopt op per poging. */
+const PAUZE_MS = 700;
 
 /** Hoe een restaurant uit het endpoint eruitziet. */
 interface AppRestaurant {
@@ -100,12 +104,52 @@ export interface AppData {
  * Gooit een fout als het endpoint er niet is of iets onverwachts teruggeeft;
  * de aanroeper valt dan terug op de oude route.
  */
-export async function fetchAppData(): Promise<AppData> {
-  const resp = await fetchMetTimeout(ENDPOINT, TIMEOUT);
-  if (!resp.ok) throw new Error(`Endpoint gaf ${resp.status}`);
+/**
+ * Mag een mislukte poging opnieuw?
+ *
+ * Een time-out of een wegvallende verbinding (status null) is meestal tijdelijk
+ * en een tweede poging lost het op. Een 404 of een 403 niet: die krijg je de
+ * volgende keer net zo goed, en dan is doorproberen alleen maar last voor de
+ * site.
+ */
+export function magOpnieuw(status: number | null): boolean {
+  if (status === null) return true;          // time-out of geen verbinding
+  return status >= 500 && status < 600;      // serverfout: kan zo over zijn
+}
 
-  const ruw = await resp.json();
-  return mapAppData(Array.isArray(ruw) ? ruw : ruw?.data);
+/**
+ * Haalt alles op bij het endpoint, met een paar pogingen.
+ *
+ * Die pogingen zijn er niet voor de netheid. Geeft dit op, dan valt de app
+ * terug op de oude route, en die doet honderden losse aanvragen bij de site.
+ * Eén haperende verbinding op één telefoon zou je hoster dus een stortvloed
+ * opleveren — en onzichtbaar, want de gebruiker merkt er niets van.
+ *
+ * Daarom: liever drie keer rustig proberen dan één keer opgeven.
+ */
+export async function fetchAppData(): Promise<AppData> {
+  let laatsteFout: unknown = new Error('Endpoint niet bereikbaar');
+
+  for (let poging = 1; poging <= POGINGEN; poging++) {
+    let status: number | null = null;
+    try {
+      const resp = await fetchMetTimeout(ENDPOINT, TIMEOUT);
+      status = resp.status;
+      if (!resp.ok) throw new Error(`Endpoint gaf ${resp.status}`);
+
+      const ruw = await resp.json();
+      // Vanaf hier is het geen netwerkkwestie meer: een antwoord dat niet
+      // klopt, klopt bij een tweede poging ook niet.
+      return mapAppData(Array.isArray(ruw) ? ruw : ruw?.data);
+    } catch (e) {
+      laatsteFout = e;
+      if (status !== null && !magOpnieuw(status)) break;
+      if (poging === POGINGEN) break;
+      await new Promise(r => setTimeout(r, PAUZE_MS * poging));
+    }
+  }
+
+  throw laatsteFout;
 }
 
 /** Waar WordPress zelf de restaurants opsomt, met hun publicatiedatum. */
