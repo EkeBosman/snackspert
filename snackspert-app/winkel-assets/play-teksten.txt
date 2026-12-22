@@ -45,7 +45,7 @@ E-mail: info@snackspert.nl
 Website: https://snackspert.nl
 
 
-RELEASE-OPMERKINGEN (max 500 per taal)
+RELEASE-OPMERKINGEN — OPEN TEST (max 500 per taal)
 ------------------------------------------------------------
 Deze versie lost op waar testers tegenaan liepen:
 
@@ -71,3 +71,20 @@ staat er zo op. Daarna werkt alles.
 
 Wat er verder nieuw is: de kaart vat drukke plekken samen tot één bolletje met
 een aantal erin, en de lijst laat nu de nieuwste recensies bovenaan zien.
+
+
+RELEASE-OPMERKINGEN — EERSTE PRODUCTIERELEASE
+------------------------------------------------------------
+Voor productie gelden andere lezers dan voor de open test: mensen die de app
+nog niet kennen. "Wat er gerepareerd is" zegt hun niets.
+
+<nl-NL>
+De eerste versie van Snackspert voor Android.
+
+• Ruim 775 snackbars, friettenten en broodjeszaken op de kaart, met sterren en foto's
+• Filter op hamburger, kroket, frietpatat, shoarma/döner, pizza en meer — of op Vega en Vegan
+• Bewaar wat je wil proberen, en vink af waar je al geweest bent
+• De kaart opent meteen bij jou in de buurt
+
+Alles zelf getest en geschreven. Geen sponsoring, geen advertenties.
+</nl-NL>
