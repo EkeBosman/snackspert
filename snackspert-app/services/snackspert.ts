@@ -21,13 +21,17 @@ import { slugId } from '../utils/id';
 
 const ENDPOINT = 'https://snackspert.nl/wp-json/snackspert/v1/app';
 const TIMEOUT = 15000;
-/** Hoe vaak we het endpoint proberen voordat we het opgeven. */
-const POGINGEN = 3;
-/** Pauze na een mislukte poging; loopt op per poging. */
-const PAUZE_MS = 700;
+/**
+ * Wachttijden tussen de pogingen, oplopend.
+ *
+ * Zo afgesproken met de beheerder van de site: een blokkade of een drukke
+ * server is meestal binnen een halve minuut over, en met oplopende pauzes
+ * blijft de app niet staan duwen terwijl het mis is.
+ */
+const WACHTTIJDEN_MS = [2000, 5000, 15000];
 
 /** Hoe een restaurant uit het endpoint eruitziet. */
-interface AppRestaurant {
+export interface AppRestaurant {
   slug: string;
   titel: string;
   link: string;
@@ -130,7 +134,7 @@ export function magOpnieuw(status: number | null): boolean {
 export async function fetchAppData(): Promise<AppData> {
   let laatsteFout: unknown = new Error('Endpoint niet bereikbaar');
 
-  for (let poging = 1; poging <= POGINGEN; poging++) {
+  for (let poging = 0; poging <= WACHTTIJDEN_MS.length; poging++) {
     let status: number | null = null;
     try {
       const resp = await fetchMetTimeout(ENDPOINT, TIMEOUT);
@@ -144,8 +148,9 @@ export async function fetchAppData(): Promise<AppData> {
     } catch (e) {
       laatsteFout = e;
       if (status !== null && !magOpnieuw(status)) break;
-      if (poging === POGINGEN) break;
-      await new Promise(r => setTimeout(r, PAUZE_MS * poging));
+      const wachten = WACHTTIJDEN_MS[poging];
+      if (wachten === undefined) break;
+      await new Promise(r => setTimeout(r, wachten));
     }
   }
 
@@ -305,3 +310,4 @@ export function mapAppData(lijst: AppRestaurant[] | undefined): AppData {
     dieten: Array.from(dieten).sort((a, b) => a.localeCompare(b, 'nl')),
   };
 }
+
