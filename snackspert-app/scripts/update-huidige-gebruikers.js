@@ -56,6 +56,18 @@ const APP_JSON = path.join(__dirname, '..', 'app.json');
  */
 const WINKELVERSIES = [
   {
+    versie: '1.0.3',
+    zonderPlugins: [],
+    zonderInstellingen: [],
+    vingerafdrukken: {
+      // Overgenomen uit het veld Fingerprint van build 013778cb
+      // (versiecode 6, commit 1fec6cf).
+      android: 'e20486b02009ddf958e9a153e04d740e62dec6c1',
+      // Op iOS bestaat 1.0.3 nog niet; daar staat 1.0.2 in de winkel.
+      ios: '',
+    },
+  },
+  {
     versie: '1.0.2',
     zonderPlugins: [],
     // Beide pas toegevoegd op 23 december, nadat build 11 en versiecode 5 al
@@ -162,10 +174,13 @@ function platformsVan(winkelversie) {
     .map(([naam]) => naam);
 }
 
-const bericht = process.argv[2];
-if (!bericht) {
+const alleenControle = process.argv[2] === '--controleer';
+const bericht = alleenControle ? null : process.argv[2];
+if (!alleenControle && !bericht) {
   console.error('Geef een korte omschrijving mee, bijvoorbeeld:\n' +
-    '  node scripts/update-huidige-gebruikers.js "navigatie naar het juiste restaurant"\n');
+    '  node scripts/update-huidige-gebruikers.js "navigatie naar het juiste restaurant"\n\n' +
+    'Of controleer eerst of alle winkelversies nog bereikbaar zijn:\n' +
+    '  node scripts/update-huidige-gebruikers.js --controleer\n');
   process.exit(1);
 }
 
@@ -347,9 +362,49 @@ async function controleerPlatform(url, platform, runtime) {
   process.exitCode = 1;
 }
 
+/**
+ * Rekent voor elke winkelversie de vingerafdruk uit en vergelijkt hem, zonder
+ * iets te publiceren.
+ *
+ * Bij publiceren stopt het script bij de eerste versie die niet klopt, dus
+ * dan blijven de versies daarna ongetest. Hiermee zie je ze allemaal in één
+ * keer — handig na een wijziging in app.json, en vóór een release.
+ */
+function controleerAlles() {
+  let fout = 0;
+
+  for (const winkelversie of WINKELVERSIES) {
+    const platforms = platformsVan(winkelversie);
+    zetStaat(winkelversie);
+    console.log(`\n── versie ${winkelversie.versie} (${platforms.join(', ')}) ──`);
+
+    for (const platform of platforms) {
+      const huidig = vingerafdruk(platform);
+      const verwacht = winkelversie.vingerafdrukken[platform];
+      if (!huidig) {
+        console.log(`   ${platform}: vingerafdruk niet te bepalen`);
+        fout++;
+      } else if (huidig === verwacht) {
+        console.log(`   ${platform}: bereikbaar`);
+      } else {
+        console.log(`   ${platform}: ONBEREIKBAAR`);
+        console.log(`      verwacht : ${verwacht}`);
+        console.log(`      nu       : ${huidig}`);
+        fout++;
+      }
+    }
+  }
+
+  console.log(fout === 0
+    ? '\n✅ Alle winkelversies krijgen een update die je nu publiceert.'
+    : `\n⛔ ${fout} keer niet bereikbaar. Publiceren zou daar niet aankomen.`);
+  if (fout > 0) process.exitCode = 1;
+}
+
 (async () => {
   try {
-    await publiceerAlles();
+    if (alleenControle) controleerAlles();
+    else await publiceerAlles();
   } finally {
     herstel();
   }
