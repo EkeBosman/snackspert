@@ -41,7 +41,8 @@
         "googleMaps": {
           "apiKey": "AIzaSyBBtvh0w6Of1BFAAjE9rssVlfwZTVdE2BI"
         }
-      }
+      },
+      "newArchEnabled": false
     },
     "plugins": [
       "expo-dev-client",
