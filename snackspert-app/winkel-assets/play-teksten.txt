@@ -88,3 +88,27 @@ De eerste versie van Snackspert voor Android.
 
 Alles zelf getest en geschreven. Geen sponsoring, geen advertenties.
 </nl-NL>
+
+
+================================================================
+RELEASENOTITIES — 1.0.3 (versiecode 6), productie
+================================================================
+De kaartreparatie. Bevestigd op het toestel dat de fout had: Android
+terug naar de oude architectuur, want react-native-maps tekent onder
+de nieuwe architectuur op sommige toestellen een zwarte kaart.
+
+Plakken in Play Console bij "Releaseopmerkingen". De taaltags moeten
+mee, anders weigert Play het met "Regel 1: tekst buiten de taaltags".
+433 tekens, limiet is 500.
+
+<nl-NL>
+De kaart werkt nu op alle Android-toestellen. Bij sommige telefoons bleef hij zwart; dat is opgelost.
+
+Verder in deze versie:
+• Het Snackspert-logo staat weer volledig in beeld bij het opstarten.
+• De restaurants laden sneller en betrouwbaarder.
+• Hapert de verbinding, dan probeert de app het vanzelf opnieuw.
+• Een verse installatie laat meteen restaurants zien, ook als het ophalen even niet lukt.
+
+Eet smakelijk!
+</nl-NL>

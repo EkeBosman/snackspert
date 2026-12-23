@@ -39,6 +39,11 @@ const APP_JSON = path.join(__dirname, '..', 'app.json');
  *  - zonderPlugins   plugins die in dit project zitten maar nog niet in die
  *                    build; ze tellen mee in de vingerafdruk en moeten er
  *                    tijdens het publiceren dus even uit
+ *  - zonderInstellingen  instellingen die ná die build zijn toegevoegd. Ook die
+ *                    tellen mee in de vingerafdruk. Twee vormen:
+ *                      "android.newArchEnabled"            — pad in expo
+ *                      "plugin:expo-splash-screen.android" — in de opties
+ *                                                            van een plugin
  *  - vingerafdrukken per platform, overgenomen uit het veld "Fingerprint" van
  *                    de build zelf. Niet hier uitrekenen: dan vergelijkt de
  *                    controle het project met zichzelf en slaat hij nooit
@@ -53,6 +58,9 @@ const WINKELVERSIES = [
   {
     versie: '1.0.2',
     zonderPlugins: [],
+    // Beide pas toegevoegd op 23 december, nadat build 11 en versiecode 5 al
+    // in de winkel stonden.
+    zonderInstellingen: ['plugin:expo-splash-screen.android', 'android.newArchEnabled'],
     vingerafdrukken: {
       ios: '0d7bb72cd115016f126512347cda8433f6f079c2',
       android: 'e2ccf6506147bd3557792a336d8c52c8568d9d08',
@@ -61,6 +69,7 @@ const WINKELVERSIES = [
   {
     versie: '1.0.1',
     zonderPlugins: ['@sentry/react-native/expo'],
+    zonderInstellingen: ['plugin:expo-splash-screen.android', 'android.newArchEnabled'],
     vingerafdrukken: {
       ios: 'ac2ca8ca17f905eb1094ddb9bfa0232635ba359f',
       // Op Android heeft 1.0.1 nooit bestaan: die ging van 1.0.0 (open test,
@@ -112,7 +121,38 @@ function zetStaat(winkelversie) {
       return !winkelversie.zonderPlugins.includes(naam);
     });
   }
+  for (const pad of winkelversie.zonderInstellingen ?? []) {
+    verwijderInstelling(config.expo, pad);
+  }
   fs.writeFileSync(APP_JSON, JSON.stringify(config, null, 2) + '\n');
+}
+
+/**
+ * Haalt één instelling uit de configuratie.
+ *
+ * Staat een pad er niet (meer) in, dan gebeurt er niets: de instelling is dan
+ * al weg, en dat is precies de bedoelde eindtoestand. Ga je de mist in, dan
+ * vangt de vingerafdrukcontrole dat alsnog — die vergelijkt met de waarde uit
+ * de build zelf en weigert te publiceren als het niet klopt.
+ */
+function verwijderInstelling(expo, pad) {
+  if (pad.startsWith('plugin:')) {
+    const [naam, ...rest] = pad.slice('plugin:'.length).split('.');
+    const plugin = (expo.plugins ?? []).find(p => Array.isArray(p) && p[0] === naam);
+    if (!plugin || !plugin[1]) return;
+    verwijderPad(plugin[1], rest);
+    return;
+  }
+  verwijderPad(expo, pad.split('.'));
+}
+
+function verwijderPad(doel, delen) {
+  let hier = doel;
+  for (const deel of delen.slice(0, -1)) {
+    if (!hier || typeof hier !== 'object') return;
+    hier = hier[deel];
+  }
+  if (hier && typeof hier === 'object') delete hier[delen[delen.length - 1]];
 }
 
 /** De platforms waarvoor deze winkelversie in de winkel staat. */
