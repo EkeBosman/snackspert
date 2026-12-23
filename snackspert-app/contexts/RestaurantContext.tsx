@@ -176,7 +176,14 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       // Wat er wél gebeurt: we laten staan wat er al is. Dat is de cache van
       // een vorige sessie, of anders de lijst die in de app zelf is
       // meegeleverd. Een leeg scherm komt er dus niet meer van.
-      meldFout(e, 'restaurants-laden', { heeftCache, duurMs: Date.now() - begonnenOp });
+      // Een afgebroken aanvraag is bijna altijd gewoon iemand die de app
+      // wegklikt terwijl hij nog laadt; in de meldingen stond dan ook
+      // "In Foreground: false". Dat is geen fout in de app, en het verdringt
+      // de meldingen waar je wél iets aan hebt.
+      const afgebroken = e instanceof Error && /abort/i.test(`${e.name} ${e.message}`);
+      if (!afgebroken) {
+        meldFout(e, 'restaurants-laden', { heeftCache, duurMs: Date.now() - begonnenOp });
+      }
       if (allRef.current.length === 0) {
         setError('De restaurants zijn even niet op te halen. Controleer je internetverbinding en probeer het zo nog eens.');
       }
