@@ -53,7 +53,13 @@
           "image": "./assets/SNACKSPERT_LOGO_SB_PIXEL.png",
           "imageWidth": 240,
           "resizeMode": "contain",
-          "backgroundColor": "#EDAA2D"
+          "backgroundColor": "#EDAA2D",
+          "android": {
+            "image": "./assets/splash-android.png",
+            "imageWidth": 200,
+            "resizeMode": "contain",
+            "backgroundColor": "#EDAA2D"
+          }
         }
       ],
       [
