@@ -174,8 +174,21 @@ function platformsVan(winkelversie) {
     .map(([naam]) => naam);
 }
 
-const alleenControle = process.argv[2] === '--controleer';
-const bericht = alleenControle ? null : process.argv[2];
+const argument = process.argv[2];
+const alleenControle = argument === '--controleer';
+
+// Een onbekende vlag is géén omschrijving. Zonder deze controle nam een oudere
+// versie van dit script "--controleer" op als tekst en publiceerde het naar
+// alle gebruikers. Liever stoppen dan iets versturen wat niemand bedoelde.
+if (!alleenControle && argument && argument.startsWith('--')) {
+  console.error(`Onbekende optie: ${argument}\n`);
+  console.error('Bedoelde je een van deze?\n');
+  console.error('  node scripts/update-huidige-gebruikers.js --controleer');
+  console.error('  node scripts/update-huidige-gebruikers.js "korte omschrijving"\n');
+  process.exit(1);
+}
+
+const bericht = alleenControle ? null : argument;
 if (!alleenControle && !bericht) {
   console.error('Geef een korte omschrijving mee, bijvoorbeeld:\n' +
     '  node scripts/update-huidige-gebruikers.js "navigatie naar het juiste restaurant"\n\n' +
