@@ -1,0 +1,163 @@
+import { Restaurant } from '../types';
+import { afstandKm } from './afstand';
+
+/** Een zaak waarvan we zeker weten dat hij op de kaart staat. */
+export type ZaakMetPlek = Restaurant & { latitude: number; longitude: number };
+
+export interface Halte {
+  zaak: ZaakMetPlek;
+  /** Loopafstand vanaf de vorige halte, in kilometers. De eerste is 0. */
+  vanafVorigeKm: number;
+}
+
+export interface Foodwalk {
+  haltes: Halte[];
+  /** Alles bij elkaar opgeteld, van halte naar halte. */
+  totaalKm: number;
+  /** Ruwe schatting in minuten, lopen, zonder de tijd binnen. */
+  loopMinuten: number;
+}
+
+export interface FoodwalkOpties {
+  zaken: Restaurant[];
+  start: { latitude: number; longitude: number };
+  /** Hoeveel zaken de wandeling telt. Vier of vijf werkt het prettigst. */
+  aantal?: number;
+  /** Hoe ver de eerste halte van het startpunt mag liggen. */
+  straalKm?: number;
+  /** Hoe ver twee opeenvolgende haltes uit elkaar mogen liggen. */
+  stapKm?: number;
+  /**
+   * Toevalsgenerator. Injecteerbaar zodat tests dezelfde wandeling krijgen,
+   * en zodat "nog een keer" in de app telkens iets anders oplevert.
+   */
+  toeval?: () => number;
+}
+
+/** Een rustige wandelaar die ook oversteekt en zoekt: 4 km/u. */
+const KM_PER_UUR = 4;
+
+/** Hoeveel kandidaten er per stap in de loting zitten. */
+const LOTING = 5;
+
+export const STRAAL_KM = 1.2;
+export const STAP_KM = 0.8;
+
+export function heeftPlek(r: Restaurant): r is ZaakMetPlek {
+  return typeof r.latitude === 'number' && typeof r.longitude === 'number';
+}
+
+/**
+ * Stelt een foodwalk samen: een handvol zaken die je achter elkaar kunt
+ * aflopen.
+ *
+ * Drie dingen maken het verschil tussen een route en een lijstje:
+ *
+ *  - Variatie. Vijf kebabzaken achter elkaar is geen foodwalk. Een zaak met
+ *    een nog ongebruikte categorie gaat voor.
+ *  - Korte stappen. Elke volgende halte ligt binnen stapKm van de vorige, niet
+ *    binnen straalKm van het startpunt; anders loop je kriskras heen en weer.
+ *  - Toeval. Zonder dat krijgt iedereen in Amsterdam dezelfde vijf zaken, en
+ *    levert "nog een keer" niets nieuws op.
+ *
+ * Geeft null als er te weinig zaken in de buurt liggen. Dat is geen fout maar
+ * het eerlijke antwoord: in een dorp met twee snackbars valt niets te wandelen.
+ */
+export function maakFoodwalk(opties: FoodwalkOpties): Foodwalk | null {
+  const {
+    zaken,
+    start,
+    aantal = 5,
+    straalKm = STRAAL_KM,
+    stapKm = STAP_KM,
+    toeval = Math.random,
+  } = opties;
+
+  const kandidaten = zaken.filter(heeftPlek);
+  const binnenStraal = kandidaten.filter(
+    z => afstandKm(start.latitude, start.longitude, z.latitude, z.longitude) <= straalKm
+  );
+  if (binnenStraal.length < aantal) return null;
+
+  const haltes: Halte[] = [];
+  const gebruikteSlugs = new Set<string>();
+  const gebruikteCategorieen = new Set<string>();
+
+  // De eerste halte: de dichtstbijzijnde zaken zijn het prettigst om bij te
+  // beginnen, maar niet altijd dezelfde. Daarom loten uit de dichtste paar.
+  const opAfstand = [...binnenStraal].sort(
+    (a, b) =>
+      afstandKm(start.latitude, start.longitude, a.latitude, a.longitude) -
+      afstandKm(start.latitude, start.longitude, b.latitude, b.longitude)
+  );
+  const eerste = kiesUit(opAfstand.slice(0, LOTING), toeval);
+  if (!eerste) return null;
+
+  haltes.push({ zaak: eerste, vanafVorigeKm: 0 });
+  onthoud(eerste, gebruikteSlugs, gebruikteCategorieen);
+
+  while (haltes.length < aantal) {
+    const vorige = haltes[haltes.length - 1].zaak;
+
+    const bereikbaar = binnenStraal.filter(
+      z =>
+        !gebruikteSlugs.has(z.slug) &&
+        afstandKm(vorige.latitude, vorige.longitude, z.latitude, z.longitude) <= stapKm
+    );
+    if (bereikbaar.length === 0) break;
+
+    // Nieuwe keuken gaat voor. Is die er niet, dan de rest — liever een
+    // herhaling dan een wandeling die halverwege ophoudt.
+    const nieuweKeuken = bereikbaar.filter(
+      z => z.categorieen.some(c => !gebruikteCategorieen.has(c))
+    );
+    const pool = nieuweKeuken.length > 0 ? nieuweKeuken : bereikbaar;
+
+    // Binnen de pool: dichtbij en goed beoordeeld bovenaan, en dan loten.
+    const gesorteerd = [...pool].sort((a, b) => {
+      const dA = afstandKm(vorige.latitude, vorige.longitude, a.latitude, a.longitude);
+      const dB = afstandKm(vorige.latitude, vorige.longitude, b.latitude, b.longitude);
+      return dA - dB - (a.sterren - b.sterren) * 0.1;
+    });
+    const volgende = kiesUit(gesorteerd.slice(0, LOTING), toeval);
+    if (!volgende) break;
+
+    haltes.push({
+      zaak: volgende,
+      vanafVorigeKm: afstandKm(
+        vorige.latitude,
+        vorige.longitude,
+        volgende.latitude,
+        volgende.longitude
+      ),
+    });
+    onthoud(volgende, gebruikteSlugs, gebruikteCategorieen);
+  }
+
+  // Twee zaken is geen wandeling. Liever niets teruggeven dan iets magers.
+  if (haltes.length < 3) return null;
+
+  const totaalKm = haltes.reduce((som, h) => som + h.vanafVorigeKm, 0);
+  return {
+    haltes,
+    totaalKm,
+    loopMinuten: Math.round((totaalKm / KM_PER_UUR) * 60),
+  };
+}
+
+function onthoud(z: ZaakMetPlek, slugs: Set<string>, categorieen: Set<string>): void {
+  slugs.add(z.slug);
+  for (const c of z.categorieen) categorieen.add(c);
+}
+
+function kiesUit<T>(rij: T[], toeval: () => number): T | undefined {
+  if (rij.length === 0) return undefined;
+  return rij[Math.min(rij.length - 1, Math.floor(toeval() * rij.length))];
+}
+
+/** Hoeveel verschillende keukens de wandeling langsgaat. */
+export function aantalKeukens(walk: Foodwalk): number {
+  const set = new Set<string>();
+  for (const h of walk.haltes) for (const c of h.zaak.categorieen) set.add(c);
+  return set.size;
+}
