@@ -50,24 +50,31 @@ export default function FoodwalkScherm() {
   // vecht het verslepen van de kaart met het scrollen van het scherm.
   const [paginaScrollt, setPaginaScrollt] = useState(true);
 
-  // Steden met genoeg zaken om te wandelen, met hun middelpunt als startpunt.
+  /**
+   * Steden met genoeg zaken om te wandelen, met een startpunt in het midden.
+   *
+   * Het midden is de mediaan en niet het gemiddelde. Een gemiddelde wordt
+   * meegesleurd door één zaak met een verkeerde coördinaat — en die zitten er
+   * echt tussen, zoals een Amsterdamse zaak die bij Maastricht staat
+   * ingetekend. In een stad met acht zaken verschuift zo'n fout het middelpunt
+   * een achtste van de afstand; de mediaan merkt er niets van.
+   */
   const steden = useMemo(() => {
-    const perStad = new Map<string, { lat: number; lng: number; n: number }>();
+    const perStad = new Map<string, { lats: number[]; lngs: number[] }>();
     for (const r of restaurants) {
       if (!heeftPlek(r) || !r.stad) continue;
-      const huidig = perStad.get(r.stad) ?? { lat: 0, lng: 0, n: 0 };
-      huidig.lat += r.latitude;
-      huidig.lng += r.longitude;
-      huidig.n += 1;
+      const huidig = perStad.get(r.stad) ?? { lats: [], lngs: [] };
+      huidig.lats.push(r.latitude);
+      huidig.lngs.push(r.longitude);
       perStad.set(r.stad, huidig);
     }
     return [...perStad.entries()]
-      .filter(([, v]) => v.n >= MINIMUM_PER_STAD)
+      .filter(([, v]) => v.lats.length >= MINIMUM_PER_STAD)
       .map(([naam, v]) => ({
         naam,
-        aantal: v.n,
-        latitude: v.lat / v.n,
-        longitude: v.lng / v.n,
+        aantal: v.lats.length,
+        latitude: mediaan(v.lats),
+        longitude: mediaan(v.lngs),
       }))
       .sort((a, b) => b.aantal - a.aantal);
   }, [restaurants]);
@@ -327,6 +334,12 @@ export default function FoodwalkScherm() {
       </Modal>
     </View>
   );
+}
+
+function mediaan(getallen: number[]): number {
+  const op = [...getallen].sort((a, b) => a - b);
+  const midden = Math.floor(op.length / 2);
+  return op.length % 2 === 0 ? (op[midden - 1] + op[midden]) / 2 : op[midden];
 }
 
 /**

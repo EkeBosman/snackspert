@@ -12,42 +12,24 @@
 
 import { Restaurant } from '../types';
 import { afstandKm } from '../utils/afstand';
+import { mapAppData } from '../services/snackspert';
 import {
   maakFoodwalk,
+  maakFoodwalkPoging,
   aantalKeukens,
   heeftPlek,
   STRAAL_KM,
   STAP_KM,
+  MAX_KM,
 } from '../utils/foodwalk';
 
-const ruw = require('../assets/restaurants.json') as Array<{
-  slug: string;
-  titel: string;
-  adres?: string;
-  lat: string | number;
-  lng: string | number;
-  sterren: number;
-  categorieen: string[];
-}>;
-
-const ZAKEN: Restaurant[] = ruw.map((r, i) => ({
-  id: i,
-  naam: r.titel,
-  slug: r.slug,
-  adres: r.adres ?? '',
-  stad: '',
-  land: 'Nederland',
-  tekst: '',
-  sterren: Number(r.sterren) || 0,
-  sterrenTekst: '',
-  afbeeldingUrl: '',
-  paginaUrl: '',
-  categorieen: r.categorieen ?? [],
-  dieten: [],
-  latitude: Number(r.lat),
-  longitude: Number(r.lng),
-  datum: null,
-}));
+// Dezelfde omzetting als de app gebruikt. Eerst bouwde deze test de gegevens
+// zelf om, en week daarbij op twee punten af: de stad bleef leeg en
+// coordinaten van 0,0 kwamen er gewoon doorheen. Daardoor sloegen de
+// stadstests stilletjes over en landde het middelpunt van Amsterdam in de
+// Golf van Guinee. Een test die zijn eigen werkelijkheid bouwt, test niets.
+const ruw = require('../assets/restaurants.json');
+const ZAKEN: Restaurant[] = mapAppData(ruw).restaurants;
 
 let fouten = 0;
 let gedaan = 0;
@@ -187,6 +169,69 @@ console.log(`  vanaf ${gelukt} van de ${metPlek.length} zaken (${deel}%) komt er
 console.log(`  gemiddeld ${(keukens / gelukt).toFixed(1)} keukens en ${(km / gelukt).toFixed(1)} km`);
 eis(deel >= 30, 'vanaf minstens drie op de tien zaken lukt het', `${deel}%`);
 eis(keukens / gelukt >= 3, 'gemiddeld minstens drie keukens', (keukens / gelukt).toFixed(1));
+
+console.log('\nsteden met weinig zaken, ver uit elkaar');
+// Het scherm start vanaf het middelpunt van een stad; hier net zo.
+function middelpunt(stad: string) {
+  const inStad = metPlek.filter(r => r.stad === stad);
+  if (inStad.length === 0) return null;
+  return {
+    aantal: inStad.length,
+    latitude: inStad.reduce((t, r) => t + r.latitude, 0) / inStad.length,
+    longitude: inStad.reduce((t, r) => t + r.longitude, 0) / inStad.length,
+  };
+}
+
+for (const stad of ['Antwerpen', 'New York', 'Wien']) {
+  const mp = middelpunt(stad);
+  if (!mp) {
+    console.log(`  ·     ${stad} staat niet in de lijst`);
+    continue;
+  }
+  const w = maakFoodwalk({ zaken: ZAKEN, start: mp, toeval: vastToeval(3) });
+  eis(w !== null, `${stad} (${mp.aantal} zaken) levert een wandeling`);
+  if (w) {
+    console.log(
+      `        ${w.haltes.length} haltes, ${w.totaalKm.toFixed(1)} km, ${w.loopMinuten} min`
+    );
+    eis(w.loopMinuten <= 75, `${stad} blijft rond het uur`, `${w.loopMinuten} min`);
+  }
+
+  // De krappe eerste trede alleen gaf hier niets; dat is juist waarom we
+  // uitlopen. Lukt dat opeens wel, dan is de lijst gegroeid en mag deze test weg.
+  const krap = maakFoodwalkPoging({
+    zaken: ZAKEN,
+    start: mp,
+    straalKm: STRAAL_KM,
+    stapKm: STAP_KM,
+    toeval: vastToeval(3),
+  });
+  console.log(`        met alleen ${STRAAL_KM} km: ${krap ? 'lukt ook' : 'lukt niet — uitlopen was nodig'}`);
+}
+
+console.log('\nde grens van een uur');
+let teLang = 0;
+let langsteKm = 0;
+for (const z of metPlek) {
+  const w = maakFoodwalk({
+    zaken: ZAKEN,
+    start: { latitude: z.latitude, longitude: z.longitude },
+    toeval: vastToeval(z.id + 1),
+  });
+  if (!w) continue;
+  langsteKm = Math.max(langsteKm, w.totaalKm);
+  // Boven de grens mag alleen als hij anders onder de drie haltes zou komen.
+  if (w.totaalKm > MAX_KM && w.haltes.length > 3) teLang++;
+}
+console.log(`  langste wandeling: ${langsteKm.toFixed(1)} km`);
+eis(teLang === 0, `geen wandeling van meer dan ${MAX_KM} km met meer dan drie haltes`, `${teLang}`);
+
+console.log('\nAmsterdam blijft gewoon dichtbij');
+const amsterdam = middelpunt('Amsterdam');
+if (amsterdam) {
+  const w = maakFoodwalk({ zaken: ZAKEN, start: amsterdam, toeval: vastToeval(5) });
+  eis(w !== null && w.totaalKm <= 2, 'in Amsterdam nog steeds een kort rondje', w ? `${w.totaalKm.toFixed(1)} km` : 'geen');
+}
 
 console.log(
   fouten === 0

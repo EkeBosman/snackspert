@@ -27,6 +27,8 @@ export interface FoodwalkOpties {
   straalKm?: number;
   /** Hoe ver twee opeenvolgende haltes uit elkaar mogen liggen. */
   stapKm?: number;
+  /** De hele wandeling hoogstens zo lang. */
+  maxKm?: number;
   /**
    * Toevalsgenerator. Injecteerbaar zodat tests dezelfde wandeling krijgen,
    * en zodat "nog een keer" in de app telkens iets anders oplevert.
@@ -42,6 +44,33 @@ const LOTING = 5;
 
 export const STRAAL_KM = 1.2;
 export const STAP_KM = 0.8;
+
+/**
+ * Hoe ver we hoogstens laten lopen: ongeveer een uur, op 4 km/u.
+ *
+ * Niet om de wandeling kort te houden, maar om hem een wandeling te laten
+ * blijven. Wie vijf zaken wil zien die anderhalve kilometer uit elkaar liggen,
+ * is een halve dag onderweg.
+ */
+export const MAX_KM = 4;
+
+/**
+ * Hoe ruim we zoeken, van dichtbij naar verder weg.
+ *
+ * In Amsterdam liggen er 292 zaken en is de eerste trede altijd raak. In
+ * Antwerpen staan er acht en in New York vijftien, verspreid over de stad —
+ * daar gaf die eerste trede "hier valt niet te wandelen", terwijl het juist
+ * steden zijn waar je graag een rondje loopt.
+ *
+ * Gemeten op de echte lijst: met 2,5 km gaat Antwerpen van vijf naar acht van
+ * de acht, en New York van drie naar dertien van de vijftien. Verder oprekken
+ * levert nauwelijks meer op, dus daar houdt het op.
+ */
+export const TREDES: Array<{ straalKm: number; stapKm: number }> = [
+  { straalKm: STRAAL_KM, stapKm: STAP_KM },
+  { straalKm: 2.5, stapKm: 1.5 },
+  { straalKm: 4, stapKm: 2 },
+];
 
 export function heeftPlek(r: Restaurant): r is ZaakMetPlek {
   return typeof r.latitude === 'number' && typeof r.longitude === 'number';
@@ -63,13 +92,33 @@ export function heeftPlek(r: Restaurant): r is ZaakMetPlek {
  * Geeft null als er te weinig zaken in de buurt liggen. Dat is geen fout maar
  * het eerlijke antwoord: in een dorp met twee snackbars valt niets te wandelen.
  */
+/**
+ * Zoekt een wandeling, eerst dichtbij en daarna ruimer.
+ *
+ * Dit is wat het scherm gebruikt. Een rondje van een kwartier in de buurt is
+ * altijd leuker dan een tocht door de hele stad, dus die krijgt voorrang; pas
+ * als er niets dichtbij ligt, lopen we verder.
+ */
 export function maakFoodwalk(opties: FoodwalkOpties): Foodwalk | null {
+  // Wie zelf een straal meegeeft, wil die straal — dan niet uitlopen.
+  if (opties.straalKm !== undefined) return maakFoodwalkPoging(opties);
+
+  for (const trede of TREDES) {
+    const walk = maakFoodwalkPoging({ ...opties, ...trede });
+    if (walk) return walk;
+  }
+  return null;
+}
+
+/** Eén poging met een vaste straal. Losse functie zodat de tests hem kunnen vastpinnen. */
+export function maakFoodwalkPoging(opties: FoodwalkOpties): Foodwalk | null {
   const {
     zaken,
     start,
     aantal = 5,
     straalKm = STRAAL_KM,
     stapKm = STAP_KM,
+    maxKm = MAX_KM,
     toeval = Math.random,
   } = opties;
 
@@ -122,15 +171,20 @@ export function maakFoodwalk(opties: FoodwalkOpties): Foodwalk | null {
     const volgende = kiesUit(gesorteerd.slice(0, LOTING), toeval);
     if (!volgende) break;
 
-    haltes.push({
-      zaak: volgende,
-      vanafVorigeKm: afstandKm(
-        vorige.latitude,
-        vorige.longitude,
-        volgende.latitude,
-        volgende.longitude
-      ),
-    });
+    const erbij = afstandKm(
+      vorige.latitude,
+      vorige.longitude,
+      volgende.latitude,
+      volgende.longitude
+    );
+
+    // Op is op. Liever vier zaken binnen het uur dan vijf met een half uur
+    // extra lopen; onder de drie houden we de stap er wel bij, want twee
+    // zaken is geen wandeling.
+    const totNu = haltes.reduce((som, h) => som + h.vanafVorigeKm, 0);
+    if (totNu + erbij > maxKm && haltes.length >= 3) break;
+
+    haltes.push({ zaak: volgende, vanafVorigeKm: erbij });
     onthoud(volgende, gebruikteSlugs, gebruikteCategorieen);
   }
 
