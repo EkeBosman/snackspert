@@ -184,12 +184,12 @@ function middelpunt(stad: string) {
   };
 }
 
-for (const stad of ['Antwerpen', 'New York', 'Wien']) {
+for (const stad of ['Antwerpen', 'New York', 'Wenen']) {
   const mp = middelpunt(stad);
-  if (!mp) {
-    console.log(`  ·     ${stad} staat niet in de lijst`);
-    continue;
-  }
+  // Niet overslaan: een stad die verdwijnt omdat hij anders gespeld wordt, is
+  // precies het soort stilte waardoor deze tests eerder niets controleerden.
+  eis(mp !== null, `${stad} staat in de lijst`);
+  if (!mp) continue;
   const w = maakFoodwalk({ zaken: ZAKEN, start: mp, toeval: vastToeval(3) });
   eis(w !== null, `${stad} (${mp.aantal} zaken) levert een wandeling`);
   if (w) {
@@ -316,8 +316,9 @@ for (const gevraagd of [3, 4, 5]) {
 }
 
 console.log('\nliever minder haltes dan helemaal niets');
-for (const stad of ['Gent', 'Napoli', 'Haarlem', 'Milano']) {
+for (const stad of ['Gent', 'Napels', 'Haarlem', 'Milaan']) {
   const mp2 = middelpunt(stad);
+  eis(mp2 !== null, `${stad} staat in de lijst`);
   if (!mp2) continue;
   const w = maakFoodwalk({ zaken: ZAKEN, start: mp2, aantal: 5, toeval: () => 0.5 });
   eis(w !== null, `${stad}: vijf gevraagd levert nog steeds een wandeling`);

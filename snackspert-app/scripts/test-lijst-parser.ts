@@ -134,7 +134,7 @@ check('Nederland expliciet vermeld', splitsAdres('Kerkstraat 1, 1017 GA Amsterda
   land: 'Nederland',
 });
 check('Duits adres', splitsAdres('Hohe Str. 12, Köln 50667, Duitsland'), {
-  stad: 'Köln',
+  stad: 'Keulen',
   land: 'Duitsland',
 });
 check('alleen een plaats', splitsAdres('Amsterdam'), { stad: 'Amsterdam', land: 'Nederland' });
@@ -197,10 +197,24 @@ for (const [adres, verwacht] of [
   ['MasMais Taqueria, Hoofdweg 456, Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
   ['Pinasstraat 12, 1034 JW, Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
   ['Van Limburg Stirumstraat 69 \u00b7 1051 BA \u00b7 Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
-  ['Via Carlo de Cesare, 14, 80132 Napoli NA, Itali\u00eb', { stad: 'Napoli', land: 'Itali\u00eb' }],
-  ['P.za Ventiquattro Maggio, 4, 20123 Milano MI, Itali\u00eb', { stad: 'Milano', land: 'Itali\u00eb' }],
-  ['Landgreven 10, 1300 K\u00f8benhavn K, Denemarken', { stad: 'K\u00f8benhavn', land: 'Denemarken' }],
+  ['Via Carlo de Cesare, 14, 80132 Napoli NA, Itali\u00eb', { stad: 'Napels', land: 'Itali\u00eb' }],
+  ['P.za Ventiquattro Maggio, 4, 20123 Milano MI, Itali\u00eb', { stad: 'Milaan', land: 'Itali\u00eb' }],
+  ['Landgreven 10, 1300 K\u00f8benhavn K, Denemarken', { stad: 'Kopenhagen', land: 'Denemarken' }],
   ['Calle Hernando Col\u00f3n, 19. 41004 Sevilla, Spanje', { stad: 'Sevilla', land: 'Spanje' }],
+] as Array<[string, { stad: string; land: string }]>) {
+  check(adres, splitsAdres(adres), verwacht);
+}
+
+console.log('\nsplitsAdres: Nederlandse stadsnamen');
+for (const [adres, verwacht] of [
+  ['Stephansplatz 1, 1010 Wien, Oostenrijk', { stad: 'Wenen', land: 'Oostenrijk' }],
+  ['Rue de Rivoli 1, 75001 Paris, Frankrijk', { stad: 'Parijs', land: 'Frankrijk' }],
+  ['Landgreven 10, 1300 K\u00f8benhavn K, Denemarken', { stad: 'Kopenhagen', land: 'Denemarken' }],
+  ['Via Pignasecca, 17, 80134 Napoli NA, Itali\u00eb', { stad: 'Napels', land: 'Itali\u00eb' }],
+  ['Via Santa Radegonda, 16, 20121 Milano MI, Itali\u00eb', { stad: 'Milaan', land: 'Itali\u00eb' }],
+  // Namen die in het Nederlands hetzelfde zijn blijven ongemoeid.
+  ['Carrer de Mallorca 401, 08013 Barcelona, Spanje', { stad: 'Barcelona', land: 'Spanje' }],
+  ['Elandsgracht 1, 1016 TX Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
 ] as Array<[string, { stad: string; land: string }]>) {
   check(adres, splitsAdres(adres), verwacht);
 }

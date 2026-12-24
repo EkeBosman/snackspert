@@ -175,13 +175,63 @@ const STADSDELEN = new Map([
   ['staten island', 'New York'],
 ]);
 
+/**
+ * Steden met een gangbare Nederlandse naam.
+ *
+ * De adressen geven de plaatselijke schrijfwijze — Wien, Paris, København — en
+ * dat leest raar in een Nederlandse app. Alleen namen die in het Nederlands
+ * echt anders zijn staan hier; Barcelona en Sevilla blijven dus met rust.
+ * Twijfelgevallen zoals Mons/Bergen en Beijing/Peking laten we ook staan: een
+ * verkeerde vertaling is erger dan een buitenlandse naam.
+ */
+const NEDERLANDSE_NAMEN = new Map([
+  ['wien', 'Wenen'],
+  ['paris', 'Parijs'],
+  ['københavn', 'Kopenhagen'],
+  ['kobenhavn', 'Kopenhagen'],
+  ['copenhagen', 'Kopenhagen'],
+  ['napoli', 'Napels'],
+  ['milano', 'Milaan'],
+  ['roma', 'Rome'],
+  ['firenze', 'Florence'],
+  ['venezia', 'Venetië'],
+  ['torino', 'Turijn'],
+  ['genova', 'Genua'],
+  ['padova', 'Padua'],
+  ['london', 'Londen'],
+  ['lisboa', 'Lissabon'],
+  ['praha', 'Praag'],
+  ['prague', 'Praag'],
+  ['warszawa', 'Warschau'],
+  ['budapest', 'Boedapest'],
+  ['beograd', 'Belgrado'],
+  ['bucurești', 'Boekarest'],
+  ['bucuresti', 'Boekarest'],
+  ['athína', 'Athene'],
+  ['athens', 'Athene'],
+  ['köln', 'Keulen'],
+  ['koln', 'Keulen'],
+  ['berlin', 'Berlijn'],
+  ['aachen', 'Aken'],
+  ['bruxelles', 'Brussel'],
+  ['liège', 'Luik'],
+  ['liege', 'Luik'],
+  ['namur', 'Namen'],
+  ['strasbourg', 'Straatsburg'],
+  ['tokyo', 'Tokio'],
+  ['tōkyō', 'Tokio'],
+  ['cairo', 'Caïro'],
+  ['jerusalem', 'Jeruzalem'],
+]);
+
 function isLand(deel: string): boolean {
   return LANDEN.has(deel.trim().toLowerCase());
 }
 
 function schoonStad(deel: string): string {
   const uit = schoonStadRuw(deel);
-  return STADSDELEN.get(uit.toLowerCase()) ?? uit;
+  const sleutel = uit.toLowerCase();
+  return STADSDELEN.get(sleutel) ?? NEDERLANDSE_NAMEN.get(sleutel) ?? uit;
 }
 
 function schoonStadRuw(deel: string): string {
