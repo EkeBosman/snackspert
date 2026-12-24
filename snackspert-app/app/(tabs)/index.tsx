@@ -74,8 +74,14 @@ const RestaurantMarker = React.memo(function RestaurantMarker({
 }: {
   restaurant: ZaakOpKaart;
   bezocht: boolean;
-  onPress: () => void;
+  /**
+   * Krijgt de zaak mee in plaats van hem al te kennen. Zo kan de aanroeper één
+   * vaste functie doorgeven in plaats van er per pin een te maken — en dat is
+   * het verschil tussen een werkende React.memo en eentje die nooit aanslaat.
+   */
+  onPress: (zaak: ZaakOpKaart) => void;
 }) {
+  const druk = useCallback(() => onPress(restaurant), [onPress, restaurant]);
   return (
     <Marker
       coordinate={{ latitude: restaurant.latitude, longitude: restaurant.longitude }}
@@ -84,7 +90,7 @@ const RestaurantMarker = React.memo(function RestaurantMarker({
       // Niets te volgen: een afbeelding verandert niet uit zichzelf. Dit stond
       // aan voor de zelfgetekende pin en kostte doorlopend rekenwerk.
       tracksViewChanges={false}
-      onPress={onPress}
+      onPress={druk}
     />
   );
 });
@@ -192,6 +198,37 @@ export default function MapScreen() {
    * Met deze pauze levert één zoombeweging één herberekening op in plaats van
    * een handvol. Een kwart seconde is kort genoeg om niet traag te voelen.
    */
+  /**
+   * Eén vaste functie voor alle pins samen.
+   *
+   * Hiervoor kreeg elke pin zijn eigen `() => setSelectedRestaurant(r)`. Die is
+   * bij elke tekenbeurt nieuw, dus de React.memo om de pin heen zag telkens een
+   * gewijzigde eigenschap en tekende hem opnieuw. Alle 765, bij elke
+   * zoombeweging.
+   */
+  const kiesZaak = useCallback((zaak: ZaakOpKaart) => setSelectedRestaurant(zaak), []);
+
+  /**
+   * De pins, één keer opgebouwd en daarna hergebruikt.
+   *
+   * Zonder dit maakt React bij elke zoombeweging 765 nieuwe elementen aan —
+   * alleen maar omdat het scherm opnieuw tekent om de teller in de balk bij te
+   * werken. Nu gebeurt dat alleen nog als de lijst verandert of als je een
+   * zaak afvinkt, en dat is precies wanneer het hoort.
+   */
+  const pins = useMemo(
+    () =>
+      restaurantsOpKaart.map(restaurant => (
+        <RestaurantMarker
+          key={restaurant.slug}
+          restaurant={restaurant}
+          bezocht={isVisited(restaurant.id)}
+          onPress={kiesZaak}
+        />
+      )),
+    [restaurantsOpKaart, isVisited, kiesZaak]
+  );
+
   const gebiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gebiedGewijzigd = useCallback((gebied: Region) => {
     if (gebiedTimer.current) clearTimeout(gebiedTimer.current);
@@ -395,14 +432,7 @@ export default function MapScreen() {
         mapType="standard"
         onRegionChangeComplete={gebiedGewijzigd}
       >
-        {restaurantsOpKaart.map(restaurant => (
-          <RestaurantMarker
-            key={restaurant.slug}
-            restaurant={restaurant}
-            bezocht={isVisited(restaurant.id)}
-            onPress={() => setSelectedRestaurant(restaurant)}
-          />
-        ))}
+        {pins}
       </MapView>
 
       {/* Zwevende knoppen (verspringen naar boven als de popup open is) */}
