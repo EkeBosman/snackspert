@@ -64,6 +64,16 @@ export default function TabLayout() {
           }}
         />
         <Tabs.Screen
+          name="foodwalk"
+          options={{
+            title: 'Foodwalk',
+            headerTitle: 'Foodwalk',
+            tabBarIcon: ({ color, size }) => (
+              <Ionicons name="walk" size={size} color={color} />
+            ),
+          }}
+        />
+        <Tabs.Screen
           name="opgeslagen"
           options={{
             title: 'Opgeslagen',

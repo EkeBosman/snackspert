@@ -113,7 +113,15 @@ export function splitsAdres(adres: string): { stad: string; land: string } {
     return { stad: schoonStad(laatste), land: 'Nederland' };
   }
 
-  return { stad: schoonStad(delen[delen.length - 2] || ''), land: laatste };
+  // "800 W Randolph St, Chicago, IL 60607, Verenigde Staten": het deel voor het
+  // land is daar de staat met de postcode, niet de plaats. Zonder deze stap
+  // heet de stad "IL" — en dan staat er "NY" en "HI" in het stedenmenu.
+  const voorLand = delen[delen.length - 2] || '';
+  if (/^[A-Z]{2}\s+\d{5}(-\d{4})?$/.test(voorLand)) {
+    return { stad: schoonStad(delen[delen.length - 3] || ''), land: laatste };
+  }
+
+  return { stad: schoonStad(voorLand), land: laatste };
 }
 
 /** Haal postcodes weg zodat alleen de plaatsnaam overblijft. */

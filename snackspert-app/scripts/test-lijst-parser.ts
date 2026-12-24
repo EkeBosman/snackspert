@@ -191,6 +191,18 @@ check('dieten uit de aanvinkvakjes', diet, [
   { slug: 'vegan', label: 'vegan' },
 ]);
 
+console.log('\nsplitsAdres: buitenland');
+for (const [adres, verwacht] of [
+  ['800 W Randolph St, Chicago, IL 60607, Verenigde Staten', { stad: 'Chicago', land: 'Verenigde Staten' }],
+  ['119 W 56th St, New York, NY 10019, Verenigde Staten', { stad: 'New York', land: 'Verenigde Staten' }],
+  ['164 Mott St, Manhattan, NY 10013, Verenigde Staten', { stad: 'Manhattan', land: 'Verenigde Staten' }],
+  ['Grote Markt 1, 2000 Antwerpen, Belgie', { stad: 'Antwerpen', land: 'Belgie' }],
+  ['Via Roma 5, 00100 Rome, Italie', { stad: 'Rome', land: 'Italie' }],
+  ['Elandsgracht 1, 1016 TX Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
+] as Array<[string, { stad: string; land: string }]>) {
+  check(adres, splitsAdres(adres), verwacht);
+}
+
 console.log(
   mislukt === 0 ? '\nAlles goed.\n' : `\n${mislukt} test(s) mislukt.\n`
 );
