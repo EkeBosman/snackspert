@@ -251,6 +251,11 @@ export default function FoodwalkScherm() {
               <Text style={styles.samenvattingTitel}>
                 {walk.haltes.length} zaken vanaf {start.naam}
               </Text>
+              {walk.haltes.length < aantal && (
+                <Text style={styles.samenvattingLet}>
+                  Meer dan {walk.haltes.length} op loopafstand lukt hier niet.
+                </Text>
+              )}
               <Text style={styles.samenvattingRegel}>
                 {walk.totaalKm < 1
                   ? `${Math.round(walk.totaalKm * 1000)} meter`
@@ -536,6 +541,7 @@ const styles = StyleSheet.create({
   samenvatting: { marginTop: Spacing.lg, marginBottom: Spacing.sm },
   samenvattingTitel: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.text },
   samenvattingRegel: { fontSize: FontSize.sm, color: Colors.textSecondary, marginTop: 2 },
+  samenvattingLet: { fontSize: FontSize.sm, color: Colors.categoryText, marginTop: 2 },
 
   kaartVak: {
     height: 220,

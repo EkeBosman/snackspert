@@ -160,11 +160,31 @@ const LANDEN = new Set([
   'israel', 'australië', 'australie', 'nieuw-zeeland',
 ]);
 
+/**
+ * Stadsdelen die een eigen plaatsnaam in het adres krijgen maar bij één stad
+ * horen. Zonder dit staan New York, Brooklyn en Manhattan los in het
+ * stedenmenu en in het locatiefilter, terwijl het één stad is — en dan zijn
+ * het drie magere lijstjes in plaats van één goede.
+ */
+const STADSDELEN = new Map([
+  ['brooklyn', 'New York'],
+  ['manhattan', 'New York'],
+  ['queens', 'New York'],
+  ['the bronx', 'New York'],
+  ['bronx', 'New York'],
+  ['staten island', 'New York'],
+]);
+
 function isLand(deel: string): boolean {
   return LANDEN.has(deel.trim().toLowerCase());
 }
 
 function schoonStad(deel: string): string {
+  const uit = schoonStadRuw(deel);
+  return STADSDELEN.get(uit.toLowerCase()) ?? uit;
+}
+
+function schoonStadRuw(deel: string): string {
   return deel
     // "19. 41004 Sevilla" — een huisnummer dat bij de stad terechtkwam
     .replace(/^\d+\.\s*/, '')

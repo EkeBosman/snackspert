@@ -315,6 +315,30 @@ for (const gevraagd of [3, 4, 5]) {
   );
 }
 
+console.log('\nliever minder haltes dan helemaal niets');
+for (const stad of ['Gent', 'Napoli', 'Haarlem', 'Milano']) {
+  const mp2 = middelpunt(stad);
+  if (!mp2) continue;
+  const w = maakFoodwalk({ zaken: ZAKEN, start: mp2, aantal: 5, toeval: () => 0.5 });
+  eis(w !== null, `${stad}: vijf gevraagd levert nog steeds een wandeling`);
+  if (w) {
+    console.log(`        ${w.haltes.length} haltes, ${w.totaalKm.toFixed(1)} km, ${w.loopMinuten} min`);
+    eis(w.loopMinuten <= 75, `${stad} blijft wandelbaar`, `${w.loopMinuten} min`);
+  }
+}
+
+// Nergens mag een hogere vraag een slechter antwoord geven dan een lagere.
+{
+  let slechter = 0;
+  for (const z of metPlek) {
+    const start = { latitude: z.latitude, longitude: z.longitude };
+    const drie = maakFoodwalk({ zaken: ZAKEN, start, aantal: 3, toeval: () => 0.5 });
+    const vijf = maakFoodwalk({ zaken: ZAKEN, start, aantal: 5, toeval: () => 0.5 });
+    if (drie && !vijf) slechter++;
+  }
+  eis(slechter === 0, 'om vijf vragen levert nooit niets waar drie wel lukt', `${slechter}`);
+}
+
 console.log('\nhet stedenmenu');
 // Dezelfde regel als het scherm: minstens drie eigen zaken, en er moet echt
 // een wandeling uit komen.

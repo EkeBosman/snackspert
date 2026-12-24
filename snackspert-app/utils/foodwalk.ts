@@ -72,6 +72,20 @@ export const TREDES: Array<{ straalKm: number; stapKm: number }> = [
   { straalKm: 4, stapKm: 2 },
 ];
 
+/*
+ * Het lag voor de hand om de grens van vier kilometer mee te laten groeien met
+ * de tredes: hoe minder zaken in de buurt, hoe meer lopen toegestaan. Gemeten
+ * blijkt dat niets op te leveren. Gent, Napoli, Haarlem en Milano geven met
+ * acht kilometer precies dezelfde wandelingen als met vier — daar is niet de
+ * totale afstand de beperking, maar de afstand tussen twee opeenvolgende
+ * zaken. Het enige wat het opleverde waren marsen van anderhalf uur vanuit
+ * Amstelveen en Nijkerkerveen. Wat die steden wél redt is het terugvallen op
+ * minder haltes, hieronder.
+ */
+
+/** Minder dan dit is geen wandeling. */
+export const MINIMUM_HALTES = 3;
+
 export function heeftPlek(r: Restaurant): r is ZaakMetPlek {
   return typeof r.latitude === 'number' && typeof r.longitude === 'number';
 }
@@ -103,9 +117,12 @@ export function maakFoodwalk(opties: FoodwalkOpties): Foodwalk | null {
   // Wie zelf een straal meegeeft, wil die straal — dan niet uitlopen.
   if (opties.straalKm !== undefined) return maakFoodwalkPoging(opties);
 
-  for (const trede of TREDES) {
-    const walk = maakFoodwalkPoging({ ...opties, ...trede });
-    if (walk) return walk;
+  const gevraagd = opties.aantal ?? 5;
+  for (let hoeveel = gevraagd; hoeveel >= MINIMUM_HALTES; hoeveel--) {
+    for (const trede of TREDES) {
+      const walk = maakFoodwalkPoging({ ...opties, ...trede, aantal: hoeveel });
+      if (walk) return walk;
+    }
   }
   return null;
 }
@@ -182,14 +199,14 @@ export function maakFoodwalkPoging(opties: FoodwalkOpties): Foodwalk | null {
     // extra lopen; onder de drie houden we de stap er wel bij, want twee
     // zaken is geen wandeling.
     const totNu = haltes.reduce((som, h) => som + h.vanafVorigeKm, 0);
-    if (totNu + erbij > maxKm && haltes.length >= 3) break;
+    if (totNu + erbij > maxKm && haltes.length >= MINIMUM_HALTES) break;
 
     haltes.push({ zaak: volgende, vanafVorigeKm: erbij });
     onthoud(volgende, gebruikteSlugs, gebruikteCategorieen);
   }
 
   // Twee zaken is geen wandeling. Liever niets teruggeven dan iets magers.
-  if (haltes.length < 3) return null;
+  if (haltes.length < MINIMUM_HALTES) return null;
 
   const totaalKm = haltes.reduce((som, h) => som + h.vanafVorigeKm, 0);
   return {

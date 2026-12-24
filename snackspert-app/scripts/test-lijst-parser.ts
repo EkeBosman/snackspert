@@ -209,7 +209,9 @@ console.log('\nsplitsAdres: buitenland');
 for (const [adres, verwacht] of [
   ['800 W Randolph St, Chicago, IL 60607, Verenigde Staten', { stad: 'Chicago', land: 'Verenigde Staten' }],
   ['119 W 56th St, New York, NY 10019, Verenigde Staten', { stad: 'New York', land: 'Verenigde Staten' }],
-  ['164 Mott St, Manhattan, NY 10013, Verenigde Staten', { stad: 'Manhattan', land: 'Verenigde Staten' }],
+  // Manhattan en Brooklyn zijn stadsdelen van New York, geen eigen steden.
+  ['164 Mott St, Manhattan, NY 10013, Verenigde Staten', { stad: 'New York', land: 'Verenigde Staten' }],
+  ['123 Bedford Ave, Brooklyn, NY 11211, Verenigde Staten', { stad: 'New York', land: 'Verenigde Staten' }],
   ['Grote Markt 1, 2000 Antwerpen, Belgie', { stad: 'Antwerpen', land: 'Belgie' }],
   ['Via Roma 5, 00100 Rome, Italie', { stad: 'Rome', land: 'Italie' }],
   ['Elandsgracht 1, 1016 TX Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
