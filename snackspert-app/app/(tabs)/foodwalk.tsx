@@ -72,13 +72,35 @@ export default function FoodwalkScherm() {
       .sort((a, b) => b.aantal - a.aantal);
   }, [restaurants]);
 
-  // initialRegion geldt alleen bij het opbouwen van de kaart. Zonder dit bleef
-  // hij bij een tweede route staan waar hij stond — een wandeling in Utrecht
-  // met het beeld nog op Amsterdam.
+  /**
+   * Zet het beeld zo dat de hele route erin past.
+   *
+   * Eerst rekende ik dat zelf uit met een hoogte en een breedte, maar het
+   * kaartje is breder dan hoog en een graad lengte is op deze breedtegraad
+   * maar 62% van een graad breedte. Bij een route die vooral noord-zuid loopt
+   * sneed dat de boven- en onderkant eraf: dan stonden er van de vijf haltes
+   * nog twee in beeld, met de lijn het kaartje uit.
+   *
+   * fitToCoordinates rekent dat allemaal zelf uit, inclusief de verhouding van
+   * het vak waarin de kaart staat.
+   */
+  const pasBeeldAan = useCallback((route: Foodwalk | null) => {
+    if (!route) return;
+    kaartRef.current?.fitToCoordinates(
+      route.haltes.map(h => ({
+        latitude: h.zaak.latitude,
+        longitude: h.zaak.longitude,
+      })),
+      {
+        edgePadding: { top: 45, right: 45, bottom: 45, left: 45 },
+        animated: true,
+      }
+    );
+  }, []);
+
   useEffect(() => {
-    if (!walk) return;
-    kaartRef.current?.animateToRegion(gebiedVoor(walk), 500);
-  }, [walk]);
+    pasBeeldAan(walk);
+  }, [walk, pasBeeldAan]);
 
   const genereer = useCallback(
     (vanaf: Startpunt) => {
@@ -208,6 +230,9 @@ export default function FoodwalkScherm() {
                 provider={PROVIDER_GOOGLE}
                 style={styles.kaart}
                 initialRegion={gebiedVoor(walk)}
+                // Bij de eerste route is de kaart nog niet klaar als het
+                // effect hierboven loopt, dus passen we hem dan nogmaals aan.
+                onMapReady={() => pasBeeldAan(walk)}
               >
                 <Polyline
                   coordinates={walk.haltes.map(h => ({
@@ -304,7 +329,12 @@ export default function FoodwalkScherm() {
   );
 }
 
-/** Een kaartbeeld waar de hele route net in past, met wat lucht eromheen. */
+/**
+ * Een ruwe beginstand voor de kaart.
+ *
+ * Alleen om te voorkomen dat hij eerst de hele wereld laat zien; het nauwkeurig
+ * passend maken doet pasBeeldAan zodra de kaart klaar is.
+ */
 function gebiedVoor(walk: Foodwalk) {
   const lats = walk.haltes.map(h => h.zaak.latitude);
   const lngs = walk.haltes.map(h => h.zaak.longitude);
