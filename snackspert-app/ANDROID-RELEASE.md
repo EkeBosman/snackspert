@@ -201,3 +201,39 @@ als je Android live hebt, moet dat erbij.
   niets, want tot nu toe strandde de app vóór de kaart op de 403. Zodra testers
   de nieuwe build hebben en de kaart bereiken, hoort daar een getal te komen.
 - ⏳ **Productie**: laat de open test eerst een dag staan.
+
+---
+
+## 1.0.3 (versiecode 6) — 23 december 2026
+
+De kaartreparatie.
+
+**Wat er mis was.** Op sommige Android-toestellen tekende de app een pikzwart
+vlak met alleen het Google-logo. De gegevens kwamen wél binnen ("762 op de
+kaart"), en de app stond niet in donkere modus — de balken waren gewoon
+goudgeel en crème.
+
+**Wat het niet was.** Niet de sleutel. Een geweigerde sleutel tekent een grijs
+raster met "For development purposes only" eroverheen, en telt mee in de
+Cloud Console. Uit de bundel zelf bleek de juiste sleutel op de juiste plek te
+staan, als waarde van `com.google.android.geo.API_KEY`, met de kaartbibliotheek
+in `classes3.dex`.
+
+**Wat het wel was.** react-native-maps tekent onder de nieuwe architectuur op
+sommige Android-toestellen geen kaart. Bekend probleem, met een melding op
+precies deze opstelling (Expo SDK 54, react-native-maps 1.20.1):
+https://github.com/expo/expo/issues/44659
+
+**De reparatie.** `android.newArchEnabled: false` in app.json. Alleen Android;
+iOS houdt Fabric, want daar werkt de kaart. Opwaarderen naar react-native-maps
+1.29.11 was het alternatief, maar Expo houdt SDK 54 bewust op 1.20.1.
+
+Bevestigd met een `preview`-build op het toestel dat de fout had.
+
+**Ook in deze versie.** Het splash-logo was afgesneden: vanaf Android 12 zet
+het systeem het in een rond masker waarvan alleen de binnenste tweederde
+zichtbaar is, en het logo is 3,3 keer zo breed als hoog. Android krijgt nu een
+eigen vierkant beeld (`scripts/maak-android-splash.py`).
+
+**Let hierop:** staat er over een paar dagen een getal bij Maps SDK for Android
+in de Cloud Console? Zo ja, dan komt de kaart bij iedereen aan.
