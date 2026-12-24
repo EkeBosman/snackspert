@@ -98,7 +98,11 @@ export function resultaatBlok(html: string): string {
  * "Londenstraat 48, 2000 Antwerpen, België").
  */
 export function splitsAdres(adres: string): { stad: string; land: string } {
-  const delen = adres.split(',').map(d => d.trim()).filter(Boolean);
+  // Sommige adressen gebruiken "·" in plaats van komma's.
+  const delen = adres
+    .split(/[,·]/)
+    .map(d => d.trim())
+    .filter(Boolean);
   if (delen.length === 0) return { stad: '', land: '' };
 
   const laatste = delen[delen.length - 1];
@@ -107,9 +111,10 @@ export function splitsAdres(adres: string): { stad: string; land: string } {
   const nederlands = laatste.match(/^\d{4}\s*[A-Z]{2}\s+(.+)$/);
   if (nederlands) return { stad: nederlands[1].trim(), land: 'Nederland' };
 
-  // Een landnaam bevat geen cijfers. Zit er een cijfer in, dan is dit geen land
-  // maar een (buitenlandse) postcode-plaats en gokken we op Nederland.
-  if (delen.length === 1 || /\d/.test(laatste)) {
+  // Het laatste deel is alleen een land als het er ook echt een is. Staat er
+  // een plaatsnaam of een postcode, dan is dit het einde van een Nederlands
+  // adres zonder land erachter.
+  if (delen.length === 1 || !isLand(laatste)) {
     return { stad: schoonStad(laatste), land: 'Nederland' };
   }
 
@@ -125,14 +130,54 @@ export function splitsAdres(adres: string): { stad: string; land: string } {
 }
 
 /** Haal postcodes weg zodat alleen de plaatsnaam overblijft. */
+/**
+ * De landen die in de lijst voorkomen, plus een ruime greep uit wat erbij kan
+ * komen.
+ *
+ * Nodig omdat de oude vuistregel — "een landnaam bevat geen cijfers" — ook
+ * opgaat voor een stadsnaam. Bij "Elandsstraat 158 A, Amsterdam" las de
+ * ontleder daardoor Amsterdam als land en de straat als stad, en die straat
+ * belandde vervolgens in het locatiefilter.
+ *
+ * Staat een land hier niet in, dan wordt het als stad gelezen en blijft het
+ * land op Nederland staan. Dat is de zachte landing: de stad klopt dan nog
+ * steeds, alleen het land niet.
+ */
+const LANDEN = new Set([
+  'nederland', 'belgië', 'belgie', 'duitsland', 'frankrijk', 'italië', 'italie',
+  'spanje', 'portugal', 'oostenrijk', 'zwitserland', 'denemarken', 'zweden',
+  'noorwegen', 'finland', 'ierland', 'verenigd koninkrijk', 'engeland',
+  'schotland', 'luxemburg', 'tsjechië', 'tsjechie', 'polen', 'hongarije',
+  'kroatië', 'kroatie', 'griekenland', 'turkije', 'malta', 'roemenië',
+  'roemenie', 'bulgarije', 'slovenië', 'slovenie', 'slowakije', 'estland',
+  'letland', 'litouwen', 'ijsland', 'servië', 'servie', 'albanië', 'albanie',
+  'verenigde staten', 'canada', 'mexico', 'guatemala', 'belize', 'costa rica',
+  'panama', 'colombia', 'brazilië', 'brazilie', 'argentinië', 'argentinie',
+  'peru', 'chili', 'suriname', 'aruba', 'curaçao', 'curacao', 'bonaire',
+  'japan', 'china', 'zuid-korea', 'thailand', 'vietnam', 'indonesië',
+  'indonesie', 'maleisië', 'maleisie', 'singapore', 'india', 'filipijnen',
+  'marokko', 'egypte', 'zuid-afrika', 'kaapverdië', 'kaapverdie', 'israël',
+  'israel', 'australië', 'australie', 'nieuw-zeeland',
+]);
+
+function isLand(deel: string): boolean {
+  return LANDEN.has(deel.trim().toLowerCase());
+}
+
 function schoonStad(deel: string): string {
   return deel
+    // "19. 41004 Sevilla" — een huisnummer dat bij de stad terechtkwam
+    .replace(/^\d+\.\s*/, '')
     // "1021 JC Amsterdam", "2000 Antwerpen"
     .replace(/^\d{4,6}\s*(?:[A-Z]{2}\s+)?/, '')
     // "Manchester M3 4EN"
     .replace(/\s+[A-Z]{1,2}\d[A-Z\d]?\s+\d[A-Z]{2}$/i, '')
     // "Köln 50667"
     .replace(/\s+\d{4,6}$/, '')
+    // "Napoli NA", "Milano MI" — de Italiaanse provincie achter de stad.
+    // Ook "København K", de Deense wijkletter. Alleen als er een echte naam
+    // voor staat, anders blijft er niets over.
+    .replace(/^(.+?\S)\s+[A-Z]{1,2}$/, '$1')
     .trim();
 }
 

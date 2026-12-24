@@ -19,8 +19,18 @@ import { Colors, FontSize, Spacing } from '../../constants/theme';
 import { maakFoodwalk, Foodwalk, heeftPlek, STRAAL_KM, kaartGebied, Vak } from '../../utils/foodwalk';
 import { afstandKm } from '../../utils/afstand';
 
-/** Hoeveel zaken een stad moet hebben voordat wandelen er zin heeft. */
-const MINIMUM_PER_STAD = 8;
+/**
+ * Hoeveel eigen zaken een stad minstens moet hebben.
+ *
+ * Drie, want zoveel haltes telt de kortste wandeling. Stond eerst op acht, uit
+ * de tijd dat een wandeling er vijf moest hebben — en daardoor ontbraken
+ * Groningen, Nijmegen, Breda en Den Bosch, die het allemaal prima aankunnen.
+ *
+ * Het aantal alleen is niet genoeg: drie zaken aan drie kanten van de stad
+ * leveren nog steeds niets op. Daarom wordt er per stad ook echt een
+ * wandeling geprobeerd.
+ */
+const MINIMUM_PER_STAD = 3;
 
 interface Startpunt {
   naam: string;
@@ -88,6 +98,16 @@ export default function FoodwalkScherm() {
         latitude: mediaan(v.lats),
         longitude: mediaan(v.lngs),
       }))
+      // Alleen steden waar het ook echt lukt. Een vast toeval, zodat het menu
+      // er bij elke tekenbeurt hetzelfde uitziet.
+      .filter(stad =>
+        maakFoodwalk({
+          zaken: restaurants,
+          start: { latitude: stad.latitude, longitude: stad.longitude },
+          aantal: MINIMUM_PER_STAD,
+          toeval: () => 0.5,
+        }) !== null
+      )
       .sort((a, b) => b.aantal - a.aantal);
   }, [restaurants]);
 

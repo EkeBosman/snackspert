@@ -315,6 +315,52 @@ for (const gevraagd of [3, 4, 5]) {
   );
 }
 
+console.log('\nhet stedenmenu');
+// Dezelfde regel als het scherm: minstens drie eigen zaken, en er moet echt
+// een wandeling uit komen.
+const MINIMUM = 3;
+const kandidaten = new Map<string, { lats: number[]; lngs: number[] }>();
+for (const r of metPlek) {
+  if (!r.stad) continue;
+  const h = kandidaten.get(r.stad) ?? { lats: [], lngs: [] };
+  h.lats.push(r.latitude);
+  h.lngs.push(r.longitude);
+  kandidaten.set(r.stad, h);
+}
+const mediaanVan = (a: number[]) => {
+  const o = [...a].sort((x, y) => x - y);
+  const m = Math.floor(o.length / 2);
+  return o.length % 2 === 0 ? (o[m - 1] + o[m]) / 2 : o[m];
+};
+const menu = [...kandidaten.entries()]
+  .filter(([, v]) => v.lats.length >= MINIMUM)
+  .map(([naam, v]) => ({
+    naam,
+    aantal: v.lats.length,
+    latitude: mediaanVan(v.lats),
+    longitude: mediaanVan(v.lngs),
+  }))
+  .filter(
+    stad =>
+      maakFoodwalk({
+        zaken: ZAKEN,
+        start: { latitude: stad.latitude, longitude: stad.longitude },
+        aantal: MINIMUM,
+        toeval: () => 0.5,
+      }) !== null
+  );
+
+console.log(`  ${menu.length} steden: ${menu.map(s => s.naam).join(', ')}`);
+eis(menu.length >= 25, 'ruim meer steden dan de acht-drempel gaf', `${menu.length}`);
+
+for (const moet of ['Groningen', 'Nijmegen', 'Breda', "'s-Hertogenbosch", 'Haarlem', 'Eindhoven']) {
+  eis(menu.some(s => s.naam === moet), `${moet} staat in het menu`);
+}
+
+// Een straat of postcode in het menu betekent dat de adresontleder stukging.
+const raar = menu.filter(s => /\d/.test(s.naam) || s.naam.length < 2);
+eis(raar.length === 0, 'geen straatnamen of postcodes tussen de steden', raar.map(s => s.naam).join(', '));
+
 console.log(
   fouten === 0
     ? `\nAlles goed (${gedaan} controles).\n`

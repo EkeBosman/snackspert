@@ -191,6 +191,20 @@ check('dieten uit de aanvinkvakjes', diet, [
   { slug: 'vegan', label: 'vegan' },
 ]);
 
+console.log('\nsplitsAdres: adressen die eerder een straat als stad gaven');
+for (const [adres, verwacht] of [
+  ['Elandsstraat 158 A, Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
+  ['MasMais Taqueria, Hoofdweg 456, Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
+  ['Pinasstraat 12, 1034 JW, Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
+  ['Van Limburg Stirumstraat 69 \u00b7 1051 BA \u00b7 Amsterdam', { stad: 'Amsterdam', land: 'Nederland' }],
+  ['Via Carlo de Cesare, 14, 80132 Napoli NA, Itali\u00eb', { stad: 'Napoli', land: 'Itali\u00eb' }],
+  ['P.za Ventiquattro Maggio, 4, 20123 Milano MI, Itali\u00eb', { stad: 'Milano', land: 'Itali\u00eb' }],
+  ['Landgreven 10, 1300 K\u00f8benhavn K, Denemarken', { stad: 'K\u00f8benhavn', land: 'Denemarken' }],
+  ['Calle Hernando Col\u00f3n, 19. 41004 Sevilla, Spanje', { stad: 'Sevilla', land: 'Spanje' }],
+] as Array<[string, { stad: string; land: string }]>) {
+  check(adres, splitsAdres(adres), verwacht);
+}
+
 console.log('\nsplitsAdres: buitenland');
 for (const [adres, verwacht] of [
   ['800 W Randolph St, Chicago, IL 60607, Verenigde Staten', { stad: 'Chicago', land: 'Verenigde Staten' }],
