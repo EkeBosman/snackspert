@@ -216,6 +216,11 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
         if (vast && !geannuleerd) {
           allRef.current = vast.restaurants;
           setRestaurants(vast.restaurants);
+          // Ook als basis voor het samenvoegen straks. Het endpoint stuurt geen
+          // toevoegdatum mee, dus zonder dit zou de verse lijst de datums uit
+          // de meegeleverde kopie overschrijven met niets — en dan haalt de app
+          // ze alsnog zelf op, in acht aanvragen.
+          cachedBySlug = new Map(vast.restaurants.map(r => [r.slug, r]));
           setTermen({
             categorieen: vast.categorieen.map(label => ({ slug: label, label })),
             dieten: vast.dieten.map(label => ({ slug: label, label })),

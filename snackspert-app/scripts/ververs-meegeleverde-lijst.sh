@@ -27,6 +27,33 @@ if [ "$AANTAL" -lt 500 ]; then
   exit 1
 fi
 
+# De toevoegdatums erbij. Het endpoint stuurt ze niet mee, en zonder deze stap
+# haalt elke verse installatie ze zelf op: acht aanvragen naar het adres dat de
+# beheerder van de site juist niet meer wil zien. Nu gebeurt dat hier, eens per
+# maand, in plaats van op elke telefoon.
+echo "Datums erbij halen ..."
+DATUMS="$(mktemp)"
+trap 'rm -f "$TIJDELIJK" "$DATUMS"' EXIT
+: > "$DATUMS"
+PAGINA=1
+while [ "$PAGINA" -le 15 ]; do
+  RIJ="$(mktemp)"
+  if ! curl -sS --fail -A "Snackspert-app/1.0 (+https://snackspert.nl)" \
+      -o "$RIJ" \
+      "https://snackspert.nl/wp-json/wp/v2/restaurant?per_page=100&page=$PAGINA&orderby=date&_fields=slug,date"; then
+    rm -f "$RIJ"
+    break
+  fi
+  OP_PAGINA=$(node -e "console.log(JSON.parse(require('fs').readFileSync('$RIJ','utf8')).length)")
+  cat "$RIJ" >> "$DATUMS"
+  echo >> "$DATUMS"
+  rm -f "$RIJ"
+  [ "$OP_PAGINA" -lt 100 ] && break
+  PAGINA=$((PAGINA + 1))
+done
+
+node "$HIER/scripts/voeg-datums-toe.js" "$TIJDELIJK" "$DATUMS"
+
 OUD=$(node -e "console.log(JSON.parse(require('fs').readFileSync('$DOEL','utf8')).length)" 2>/dev/null || echo 0)
 cp "$TIJDELIJK" "$DOEL"
 echo "Bijgewerkt: $OUD -> $AANTAL restaurants."
