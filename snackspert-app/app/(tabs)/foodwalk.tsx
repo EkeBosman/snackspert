@@ -283,9 +283,11 @@ export default function FoodwalkScherm() {
               )}
             </View>
 
-            <View style={styles.keuzeBalk}>
-              <Text style={styles.keuzeLabel}>Aantal zaken</Text>
-              <View style={styles.keuzeKnoppen}>
+            <View style={styles.regel}>
+              {/* Het wandelicoontje maakt duidelijk waar die cijfers over gaan;
+                  naast elkaar is er geen ruimte voor het woord "zaken". */}
+              <View style={styles.keuzeBalk}>
+                <Ionicons name="walk" size={17} color={Colors.textLight} />
                 {[3, 4, 5].map(n => {
                   const aan = n === aantal;
                   return (
@@ -303,16 +305,18 @@ export default function FoodwalkScherm() {
                   );
                 })}
               </View>
-            </View>
 
-            <TouchableOpacity
-              style={styles.knopOpnieuw}
-              onPress={() => genereer(start)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="shuffle" size={18} color={Colors.primary} />
-              <Text style={styles.knopTweedeTekst}>Nog een rondje</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={styles.knopOpnieuw}
+                onPress={() => genereer(start)}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="shuffle" size={18} color={Colors.primary} />
+                <Text style={styles.knopOpnieuwTekst} numberOfLines={1}>
+                  Nog een rondje
+                </Text>
+              </TouchableOpacity>
+            </View>
 
             {walk.haltes.map((h, i) => (
               <TouchableOpacity
@@ -450,7 +454,15 @@ const styles = StyleSheet.create({
     borderRadius: 12,
   },
   knopTweedeTekst: { color: Colors.primary, fontWeight: '700', fontSize: FontSize.md },
+  regel: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    gap: Spacing.sm,
+    marginTop: Spacing.xs,
+    marginBottom: Spacing.md,
+  },
   knopOpnieuw: {
+    flex: 1,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
@@ -458,30 +470,31 @@ const styles = StyleSheet.create({
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
-    paddingVertical: 14,
+    paddingVertical: 12,
     borderRadius: 12,
-    marginTop: Spacing.xs,
-    marginBottom: Spacing.md,
+  },
+  knopOpnieuwTekst: {
+    fontSize: FontSize.sm,
+    fontWeight: '700',
+    color: Colors.primary,
+    flexShrink: 1,
   },
 
   keuzeBalk: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
+    gap: 5,
     backgroundColor: Colors.surface,
     borderWidth: 1,
     borderColor: Colors.border,
     borderRadius: 12,
-    paddingHorizontal: Spacing.md,
-    paddingVertical: 10,
-    marginTop: Spacing.md,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
   },
-  keuzeLabel: { fontSize: FontSize.md, color: Colors.textSecondary },
-  keuzeKnoppen: { flexDirection: 'row', gap: 6 },
   keuzeKnop: {
-    width: 40,
-    height: 36,
-    borderRadius: 9,
+    width: 32,
+    height: 32,
+    borderRadius: 8,
     alignItems: 'center',
     justifyContent: 'center',
     backgroundColor: Colors.categoryBg,
