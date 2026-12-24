@@ -15,7 +15,7 @@
  */
 
 import { readFileSync } from 'fs';
-import { mapAppData, magOpnieuw } from '../services/snackspert';
+import { mapAppData, magOpnieuw, fetchAppData } from '../services/snackspert';
 
 let mislukt = 0;
 
@@ -138,7 +138,49 @@ async function main(): Promise<number> {
   return mislukt === 0 ? 0 : 1;
 }
 
-main().then(
+/**
+ * De voorwaardelijke aanvraag, tegen de echte site.
+ *
+ * Alleen zonder bestandsargument: dit kan niet uit een kopie worden nagespeeld,
+ * want het gaat juist om wat de server antwoordt.
+ */
+async function test304(): Promise<number> {
+  console.log('\nvoorwaardelijk opvragen (tegen de echte site)');
+  const eerste = await fetchAppData();
+  if (eerste.ongewijzigd) {
+    console.log('  FOUT  een aanvraag zonder moment hoort de volledige lijst te geven');
+    return 1;
+  }
+  console.log(`  ok    volledige lijst: ${eerste.data.restaurants.length} zaken`);
+
+  if (!eerste.gewijzigdOp) {
+    console.log('  LET OP: de site stuurt geen Last-Modified meer. Dan vervalt de winst,');
+    console.log('          maar de app blijft gewoon werken.');
+    return 0;
+  }
+  console.log(`  ok    de site stuurt een moment mee: ${eerste.gewijzigdOp}`);
+
+  const tweede = await fetchAppData(eerste.gewijzigdOp);
+  if (!tweede.ongewijzigd) {
+    console.log('  FOUT  hetzelfde moment hoort 304 op te leveren, geen volledige lijst');
+    return 1;
+  }
+  console.log('  ok    hetzelfde moment -> ongewijzigd, geen overdracht');
+
+  const derde = await fetchAppData('Mon, 01 Jan 2024 00:00:00 GMT');
+  if (derde.ongewijzigd) {
+    console.log('  FOUT  een oud moment hoort de volledige lijst te geven');
+    return 1;
+  }
+  console.log('  ok    een oud moment -> toch de volledige lijst');
+  return 0;
+}
+
+// Zonder bestandsargument doen we alleen de proef op de echte site; met een
+// bestand draaien we de omzetting op die kopie.
+const alleenLive = !process.argv[2];
+
+(alleenLive ? test304() : main()).then(
   code => process.exit(code),
   e => {
     console.error('\nFout:', e instanceof Error ? e.message : e);

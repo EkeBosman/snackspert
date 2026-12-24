@@ -64,6 +64,8 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
   // De laatst bekende lijst, zodat de achtergrondlader hem kan opslaan zonder
   // zichzelf opnieuw te laten opbouwen.
   const allRef = useRef<Restaurant[]>([]);
+  /** De Last-Modified van het laatste volledige antwoord, voor de 304-vraag. */
+  const sindsRef = useRef<string | null>(null);
 
   /**
    * Haalt de toevoegdatums erbij, nadat de lijst al in beeld staat.
@@ -102,20 +104,29 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
   }, []);
 
   /**
-   * Kernlogica.
+   * Haalt de lijst op waar de kaart, de lijst en de filters op draaien.
    *
-   * Stap 1 levert in een kleine twintig verzoeken alles waar de kaart, de lijst
-   * en de filters op draaien. Stap 2 vult op de achtergrond de sterren bij van
-   * de restaurants waarvan we die nog niet kennen — doorgaans alleen nieuwe
-   * recensies, want de cache houdt ze vast.
+   * Eén adres, één aanvraag. Hiervoor waren dit bijna achthonderd aanvragen en
+   * 35 MB per nieuwe gebruiker, en dat patroon liet de beveiliging van de site
+   * aanslaan zodra meerdere mensen achter hetzelfde IP-adres zaten.
    *
-   * @param cachedBySlug   Wat we al weten, op slug.
-   * @param forceRescrape  Alle recensiepagina's opnieuw lezen (pull-to-refresh),
-   *   om gewijzigde beoordelingen op te pikken.
+   * Meestal kost het zelfs helemaal niets: we sturen het moment mee van wat we
+   * al hebben, en is er niets veranderd, dan antwoordt de site met 304 en nul
+   * bytes.
+   *
+   * @param cachedBySlug    Wat we al weten, op slug. De recensieteksten en de
+   *   toevoegdatums komen niet uit het endpoint, dus die halen we hieruit.
+   * @param altijdVolledig  Het moment niet meesturen, dus altijd de hele lijst.
    */
   const loadRestaurants = useCallback(async (
     cachedBySlug: Map<string, Restaurant>,
-    forceRescrape = false,
+    /**
+     * Haalt de volledige lijst op, ook als de site zegt dat er niets is
+     * veranderd. Voor het omlaagtrekken: wie daar zelf om vraagt hoort niet
+     * met een 304 te worden afgescheept. En mocht de site ooit vergeten zijn
+     * moment bij te werken, dan is dit de uitweg.
+     */
+    altijdVolledig = false,
     cacheOuderdomMs: number | null = null
   ) => {
     setError(null);
@@ -136,8 +147,20 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       // Hiervoor waren dit bijna 800 aanvragen en 35 MB per nieuwe gebruiker,
       // waarvan het grootste deel één recensiepagina per restaurant om er de
       // sterren uit te tellen.
-      const via = await fetchAppData();
+      const antwoord = await fetchAppData(altijdVolledig ? null : sindsRef.current);
       if (stopBackgroundRef.current) return;
+
+      // 304: de site zegt dat er sinds ons vorige bezoek niets is veranderd.
+      // Geen body, niets om te verwerken — wat we tonen klopt nog. Dit scheelt
+      // bijna 300 kB bij vrijwel elke start, en de site evenveel.
+      if (antwoord.ongewijzigd) {
+        setIsLoading(false);
+        setError(null);
+        void vulDatumsAan(allRef.current);
+        return;
+      }
+
+      const via = antwoord.data;
 
       // De recensieteksten en de toevoegdatums komen niet uit het endpoint,
       // maar staan wel in de cache van een eerdere sessie. Die houden we vast,
@@ -159,7 +182,8 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       setRestaurants(metTekst);
       setIsLoading(false);
       setError(null);
-      await saveCache(metTekst);
+      sindsRef.current = antwoord.gewijzigdOp;
+      await saveCache(metTekst, antwoord.gewijzigdOp);
 
       // De lijst staat er al; de datums komen er daarna bij voor de
       // "Nieuwste"-sortering. Lukt dat niet, dan merkt niemand er iets van.
@@ -202,6 +226,9 @@ export function RestaurantProvider({ children }: { children: ReactNode }) {
       let cachedBySlug = new Map<string, Restaurant>();
       let ouderdom: number | null = null;
       if (cache) {
+        // Het moment uit de vorige sessie terug in de hand, anders vragen we
+        // bij elke start weer de volledige lijst op en heeft de 304 geen zin.
+        sindsRef.current = cache.gewijzigdOp ?? null;
         allRef.current = cache.restaurants;
         setRestaurants(cache.restaurants);
         setIsLoading(false);

@@ -48,7 +48,8 @@ export function schoonAdres(ruw: string): string {
 export async function fetchMetTimeout(
   url: string,
   timeout = FETCH_TIMEOUT,
-  extern?: AbortSignal
+  extern?: AbortSignal,
+  koppen?: Record<string, string>
 ): Promise<Response> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeout);
@@ -65,6 +66,7 @@ export async function fetchMetTimeout(
       signal: controller.signal,
       headers: {
         'User-Agent': USER_AGENT,
+        ...koppen,
       },
     });
     return resp;

@@ -131,20 +131,45 @@ export function magOpnieuw(status: number | null): boolean {
  *
  * Daarom: liever drie keer rustig proberen dan één keer opgeven.
  */
-export async function fetchAppData(): Promise<AppData> {
+/**
+ * Wat een ophaalpoging oplevert.
+ *
+ * "ongewijzigd" is het goedkoopste antwoord dat er bestaat: de server zegt dan
+ * met 304 en nul bytes dat er sinds ons vorige bezoek niets is veranderd. Dat
+ * scheelt bij elke start zo'n 290 kB, voor elke gebruiker, en het scheelt de
+ * site evenveel.
+ */
+export type AppDataResultaat =
+  | { ongewijzigd: true }
+  | { ongewijzigd: false; data: AppData; gewijzigdOp: string | null };
+
+export async function fetchAppData(sinds?: string | null): Promise<AppDataResultaat> {
   let laatsteFout: unknown = new Error('Endpoint niet bereikbaar');
 
   for (let poging = 0; poging <= WACHTTIJDEN_MS.length; poging++) {
     let status: number | null = null;
     try {
-      const resp = await fetchMetTimeout(ENDPOINT, TIMEOUT);
+      const resp = await fetchMetTimeout(
+        ENDPOINT,
+        TIMEOUT,
+        undefined,
+        sinds ? { 'If-Modified-Since': sinds } : undefined
+      );
       status = resp.status;
+
+      // 304: niets veranderd. Geen body, niets om te verwerken, cache klopt nog.
+      if (resp.status === 304) return { ongewijzigd: true };
+
       if (!resp.ok) throw new Error(`Endpoint gaf ${resp.status}`);
 
       const ruw = await resp.json();
       // Vanaf hier is het geen netwerkkwestie meer: een antwoord dat niet
       // klopt, klopt bij een tweede poging ook niet.
-      return mapAppData(Array.isArray(ruw) ? ruw : ruw?.data);
+      return {
+        ongewijzigd: false,
+        data: mapAppData(Array.isArray(ruw) ? ruw : ruw?.data),
+        gewijzigdOp: resp.headers?.get?.('last-modified') ?? null,
+      };
     } catch (e) {
       laatsteFout = e;
       if (status !== null && !magOpnieuw(status)) break;

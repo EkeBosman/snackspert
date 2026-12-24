@@ -17,6 +17,12 @@ const CACHE_FILE_NAME = 'restaurants-cache.v1.json';
 interface CachePayload {
   timestamp: number;
   restaurants: Restaurant[];
+  /**
+   * De Last-Modified die de site meestuurde. Bij de volgende start vragen we
+   * daarmee "alleen iets sturen als er daarna wat veranderd is", en dan komt er
+   * meestal 304 terug: nul bytes in plaats van bijna 300 kB.
+   */
+  gewijzigdOp?: string | null;
 }
 
 function getCacheFile(): File {
@@ -61,13 +67,17 @@ export async function loadCache(): Promise<CachePayload | null> {
  * Een lege lijst wordt bewust NIET opgeslagen: die duidt vrijwel altijd op
  * een storing, en zou een goede bestaande cache overschrijven.
  */
-export async function saveCache(restaurants: Restaurant[]): Promise<void> {
+export async function saveCache(
+  restaurants: Restaurant[],
+  gewijzigdOp?: string | null
+): Promise<void> {
   if (!restaurants || restaurants.length === 0) return;
   try {
     const file = getCacheFile();
     const payload: CachePayload = {
       timestamp: Date.now(),
       restaurants,
+      gewijzigdOp: gewijzigdOp ?? null,
     };
     // Maak het bestand expliciet aan als het nog niet bestaat, zodat we niet
     // afhankelijk zijn van impliciet aanmaak-gedrag van write().
