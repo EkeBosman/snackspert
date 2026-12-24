@@ -16,7 +16,7 @@ import { Ionicons } from '@expo/vector-icons';
 import { useRestaurants } from '../../hooks/useRestaurants';
 import { useUserLocation } from '../../hooks/useUserLocation';
 import { Colors, FontSize, Spacing } from '../../constants/theme';
-import { maakFoodwalk, Foodwalk, heeftPlek, STRAAL_KM } from '../../utils/foodwalk';
+import { maakFoodwalk, Foodwalk, heeftPlek, STRAAL_KM, kaartGebied, Vak } from '../../utils/foodwalk';
 import { afstandKm } from '../../utils/afstand';
 
 /** Hoeveel zaken een stad moet hebben voordat wandelen er zin heeft. */
@@ -49,6 +49,18 @@ export default function FoodwalkScherm() {
   // Terwijl een vinger op de kaart ligt mag de pagina niet meescrollen; anders
   // vecht het verslepen van de kaart met het scrollen van het scherm.
   const [paginaScrollt, setPaginaScrollt] = useState(true);
+
+  /** Hoeveel zaken de wandeling telt. Vijf is een mooie middag, drie een ommetje. */
+  const [aantal, setAantal] = useState(5);
+
+  /**
+   * De gemeten maat van het kaartvak.
+   *
+   * Die is nodig om het beeld uit te rekenen: de verhouding van het vak bepaalt
+   * hoeveel graden breedte en lengte erin passen. Tot de eerste meting nemen we
+   * een gangbare telefoon aan, zodat het eerste beeld ook al klopt.
+   */
+  const [vak, setVak] = useState<Vak>({ breedte: 361, hoogte: 220 });
 
   /**
    * Steden met genoeg zaken om te wandelen, met een startpunt in het midden.
@@ -91,31 +103,34 @@ export default function FoodwalkScherm() {
    * fitToCoordinates rekent dat allemaal zelf uit, inclusief de verhouding van
    * het vak waarin de kaart staat.
    */
-  const pasBeeldAan = useCallback((route: Foodwalk | null) => {
-    if (!route) return;
-    kaartRef.current?.fitToCoordinates(
-      route.haltes.map(h => ({
-        latitude: h.zaak.latitude,
-        longitude: h.zaak.longitude,
-      })),
-      {
-        edgePadding: { top: 45, right: 45, bottom: 45, left: 45 },
-        animated: true,
-      }
-    );
-  }, []);
+  const pasBeeldAan = useCallback(
+    (route: Foodwalk | null, maat: Vak) => {
+      if (!route) return;
+      const gebied = kaartGebied(
+        route.haltes.map(h => ({
+          latitude: h.zaak.latitude,
+          longitude: h.zaak.longitude,
+        })),
+        maat
+      );
+      kaartRef.current?.animateToRegion(gebied, 500);
+    },
+    []
+  );
 
   useEffect(() => {
-    pasBeeldAan(walk);
-  }, [walk, pasBeeldAan]);
+    pasBeeldAan(walk, vak);
+  }, [walk, vak, pasBeeldAan]);
 
   const genereer = useCallback(
-    (vanaf: Startpunt) => {
-      const nieuw = maakFoodwalk({ zaken: restaurants, start: vanaf });
+    // Het aantal gaat uitdrukkelijk mee, zodat een tik op 3 meteen een route
+    // van drie geeft en niet pas bij het volgende rondje.
+    (vanaf: Startpunt, hoeveel: number = aantal) => {
+      const nieuw = maakFoodwalk({ zaken: restaurants, start: vanaf, aantal: hoeveel });
       setWalk(nieuw);
       setGeenRoute(nieuw === null);
     },
-    [restaurants]
+    [restaurants, aantal]
   );
 
   const vanafMijnLocatie = useCallback(async () => {
@@ -230,6 +245,10 @@ export default function FoodwalkScherm() {
               onTouchStart={() => setPaginaScrollt(false)}
               onTouchEnd={() => setPaginaScrollt(true)}
               onTouchCancel={() => setPaginaScrollt(true)}
+              onLayout={e => {
+                const { width, height } = e.nativeEvent.layout;
+                if (width > 0 && height > 0) setVak({ breedte: width, hoogte: height });
+              }}
             >
               {inBeeld && (
               <MapView
@@ -239,7 +258,7 @@ export default function FoodwalkScherm() {
                 initialRegion={gebiedVoor(walk)}
                 // Bij de eerste route is de kaart nog niet klaar als het
                 // effect hierboven loopt, dus passen we hem dan nogmaals aan.
-                onMapReady={() => pasBeeldAan(walk)}
+                onMapReady={() => pasBeeldAan(walk, vak)}
               >
                 <Polyline
                   coordinates={walk.haltes.map(h => ({
@@ -288,6 +307,28 @@ export default function FoodwalkScherm() {
                 <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
               </TouchableOpacity>
             ))}
+
+            <View style={styles.keuzeBalk}>
+              <Text style={styles.keuzeLabel}>Aantal zaken</Text>
+              <View style={styles.keuzeKnoppen}>
+                {[3, 4, 5].map(n => {
+                  const aan = n === aantal;
+                  return (
+                    <TouchableOpacity
+                      key={n}
+                      style={[styles.keuzeKnop, aan && styles.keuzeKnopAan]}
+                      onPress={() => {
+                        setAantal(n);
+                        if (start) genereer(start, n);
+                      }}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.keuzeTekst, aan && styles.keuzeTekstAan]}>{n}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            </View>
 
             <TouchableOpacity
               style={styles.knopOpnieuw}
@@ -420,6 +461,32 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     marginTop: Spacing.md,
   },
+
+  keuzeBalk: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: Colors.surface,
+    borderWidth: 1,
+    borderColor: Colors.border,
+    borderRadius: 12,
+    paddingHorizontal: Spacing.md,
+    paddingVertical: 10,
+    marginTop: Spacing.md,
+  },
+  keuzeLabel: { fontSize: FontSize.md, color: Colors.textSecondary },
+  keuzeKnoppen: { flexDirection: 'row', gap: 6 },
+  keuzeKnop: {
+    width: 40,
+    height: 36,
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: Colors.categoryBg,
+  },
+  keuzeKnopAan: { backgroundColor: Colors.primary },
+  keuzeTekst: { fontSize: FontSize.md, fontWeight: '700', color: Colors.categoryText },
+  keuzeTekstAan: { color: Colors.textOnPrimary },
 
   leeg: { alignItems: 'center', paddingVertical: Spacing.xl },
   leegTitel: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.text },

@@ -215,3 +215,77 @@ export function aantalKeukens(walk: Foodwalk): number {
   for (const h of walk.haltes) for (const c of h.zaak.categorieen) set.add(c);
   return set.size;
 }
+
+export interface Vak {
+  breedte: number;
+  hoogte: number;
+}
+
+export interface Kaartgebied {
+  latitude: number;
+  longitude: number;
+  latitudeDelta: number;
+  longitudeDelta: number;
+}
+
+/**
+ * Het kaartbeeld waarin de hele route past.
+ *
+ * Zelf uitgerekend in plaats van met fitToCoordinates, omdat dat een native
+ * functie is: hij moet op het juiste moment draaien, na het uitmeten van het
+ * vak, en dat ging twee keer mis zonder dat ik het hier kon zien. Deze som is
+ * wél te testen.
+ *
+ * De kern is dat een kaart niet zomaar een vierkant raster is. Op een
+ * mercatorkaart beslaat een graad lengte altijd evenveel beeldpunten, maar een
+ * graad breedte wordt breder naarmate je noordelijker komt — op onze
+ * breedtegraad ruim anderhalf keer zoveel. Daarom:
+ *
+ *   beeldpunten per graad breedte = beeldpunten per graad lengte / cos(φ)
+ *
+ * Uitgeschreven naar de hoogte en de breedte van het vak levert dat één vaste
+ * verhouding op tussen de twee deltas. Houden we ons daar niet aan, dan kiest
+ * de kaart zelf een zoomniveau en snijdt hij de rest eraf — precies wat er
+ * gebeurde.
+ */
+export function kaartGebied(
+  punten: Array<{ latitude: number; longitude: number }>,
+  vak: Vak,
+  marge = 1.3
+): Kaartgebied {
+  const lats = punten.map(p => p.latitude);
+  const lngs = punten.map(p => p.longitude);
+  const minLat = Math.min(...lats);
+  const maxLat = Math.max(...lats);
+  const minLng = Math.min(...lngs);
+  const maxLng = Math.max(...lngs);
+
+  const latitude = (minLat + maxLat) / 2;
+  const longitude = (minLng + maxLng) / 2;
+
+  // Ondergrens zodat één zaak, of twee die naast elkaar liggen, niet tot in
+  // de stoeptegels wordt ingezoomd.
+  const MINIMUM = 0.004;
+  const nodigLat = Math.max(MINIMUM, (maxLat - minLat) * marge);
+  const nodigLng = Math.max(MINIMUM, (maxLng - minLng) * marge);
+
+  const cos = Math.max(0.01, Math.cos((latitude * Math.PI) / 180));
+  const verhouding = vak.breedte / vak.hoogte;
+
+  // Groot genoeg voor allebei, en in de verhouding die het vak afdwingt.
+  const latitudeDelta = Math.max(nodigLat, (nodigLng * cos) / verhouding);
+  const longitudeDelta = (verhouding * latitudeDelta) / cos;
+
+  return { latitude, longitude, latitudeDelta, longitudeDelta };
+}
+
+/** Valt dit punt binnen het beeld? Gebruikt door de tests. */
+export function ligtInGebied(
+  punt: { latitude: number; longitude: number },
+  gebied: Kaartgebied
+): boolean {
+  return (
+    Math.abs(punt.latitude - gebied.latitude) <= gebied.latitudeDelta / 2 &&
+    Math.abs(punt.longitude - gebied.longitude) <= gebied.longitudeDelta / 2
+  );
+}

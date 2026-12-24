@@ -21,6 +21,8 @@ import {
   STRAAL_KM,
   STAP_KM,
   MAX_KM,
+  kaartGebied,
+  ligtInGebied,
 } from '../utils/foodwalk';
 
 // Dezelfde omzetting als de app gebruikt. Eerst bouwde deze test de gegevens
@@ -231,6 +233,86 @@ const amsterdam = middelpunt('Amsterdam');
 if (amsterdam) {
   const w = maakFoodwalk({ zaken: ZAKEN, start: amsterdam, toeval: vastToeval(5) });
   eis(w !== null && w.totaalKm <= 2, 'in Amsterdam nog steeds een kort rondje', w ? `${w.totaalKm.toFixed(1)} km` : 'geen');
+}
+
+console.log('\nhet kaartbeeld: past de hele route erin?');
+// Het kaartvak in de app: schermbreedte min de marges, 220 hoog. Een paar
+// gangbare telefoons, want de verhouding is nu juist waar het om draait.
+const VAKKEN = [
+  { naam: 'iPhone SE   (343 x 220)', breedte: 343, hoogte: 220 },
+  { naam: 'iPhone 15   (361 x 220)', breedte: 361, hoogte: 220 },
+  { naam: 'iPad mini   (712 x 220)', breedte: 712, hoogte: 220 },
+  { naam: 'smal vak    (200 x 300)', breedte: 200, hoogte: 300 },
+];
+
+for (const vak of VAKKEN) {
+  let buitenBeeld = 0;
+  let gekeken = 0;
+  for (const z of metPlek) {
+    const w = maakFoodwalk({
+      zaken: ZAKEN,
+      start: { latitude: z.latitude, longitude: z.longitude },
+      toeval: vastToeval(z.id + 1),
+    });
+    if (!w) continue;
+    gekeken++;
+    const punten = w.haltes.map(h => ({
+      latitude: h.zaak.latitude,
+      longitude: h.zaak.longitude,
+    }));
+    const gebied = kaartGebied(punten, vak);
+    if (punten.some(pt => !ligtInGebied(pt, gebied))) buitenBeeld++;
+  }
+  eis(buitenBeeld === 0, `${vak.naam}: alle haltes in beeld`, `${buitenBeeld} van ${gekeken} routes niet`);
+}
+
+// De verhouding van het beeld moet die van het vak volgen, anders rekt de
+// kaart hem zelf op en valt er alsnog iets buiten.
+{
+  const vak = { breedte: 361, hoogte: 220 };
+  const gebied = kaartGebied(
+    [
+      { latitude: 52.36, longitude: 4.88 },
+      { latitude: 52.37, longitude: 4.89 },
+    ],
+    vak
+  );
+  const cos = Math.cos((gebied.latitude * Math.PI) / 180);
+  const opScherm = (gebied.longitudeDelta * cos) / gebied.latitudeDelta;
+  const doel = vak.breedte / vak.hoogte;
+  eis(
+    Math.abs(opScherm - doel) < 0.01,
+    'de verhouding van het beeld volgt die van het vak',
+    `${opScherm.toFixed(3)} tegen ${doel.toFixed(3)}`
+  );
+}
+
+// Eén zaak mag niet tot in de stoeptegels ingezoomd worden.
+{
+  const gebied = kaartGebied([{ latitude: 52.36, longitude: 4.88 }], { breedte: 361, hoogte: 220 });
+  eis(gebied.latitudeDelta >= 0.004, 'bij samenvallende punten blijft er zicht over', `${gebied.latitudeDelta}`);
+}
+
+console.log('\ndrie, vier of vijf zaken');
+const drukke = { latitude: druksteStart.latitude, longitude: druksteStart.longitude };
+for (const gevraagd of [3, 4, 5]) {
+  const w = maakFoodwalk({ zaken: ZAKEN, start: drukke, aantal: gevraagd, toeval: vastToeval(9) });
+  eis(
+    w !== null && w.haltes.length === gevraagd,
+    `${gevraagd} gevraagd, ${gevraagd} gekregen`,
+    w ? `${w.haltes.length}` : 'geen route'
+  );
+}
+
+// Minder zaken hoort ook korter te lopen.
+{
+  const kort = maakFoodwalk({ zaken: ZAKEN, start: drukke, aantal: 3, toeval: vastToeval(9) });
+  const lang = maakFoodwalk({ zaken: ZAKEN, start: drukke, aantal: 5, toeval: vastToeval(9) });
+  eis(
+    kort !== null && lang !== null && kort.totaalKm <= lang.totaalKm,
+    'drie zaken lopen niet verder dan vijf',
+    kort && lang ? `${kort.totaalKm.toFixed(1)} tegen ${lang.totaalKm.toFixed(1)} km` : 'geen route'
+  );
 }
 
 console.log(
