@@ -320,7 +320,7 @@ for (const stad of ['Gent', 'Napels', 'Haarlem', 'Milaan']) {
   const mp2 = middelpunt(stad);
   eis(mp2 !== null, `${stad} staat in de lijst`);
   if (!mp2) continue;
-  const w = maakFoodwalk({ zaken: ZAKEN, start: mp2, aantal: 5, toeval: () => 0.5 });
+  const w = maakFoodwalk({ zaken: ZAKEN, start: mp2, aantal: 5, toeval: vastToeval(11) });
   eis(w !== null, `${stad}: vijf gevraagd levert nog steeds een wandeling`);
   if (w) {
     console.log(`        ${w.haltes.length} haltes, ${w.totaalKm.toFixed(1)} km, ${w.loopMinuten} min`);
@@ -333,8 +333,8 @@ for (const stad of ['Gent', 'Napels', 'Haarlem', 'Milaan']) {
   let slechter = 0;
   for (const z of metPlek) {
     const start = { latitude: z.latitude, longitude: z.longitude };
-    const drie = maakFoodwalk({ zaken: ZAKEN, start, aantal: 3, toeval: () => 0.5 });
-    const vijf = maakFoodwalk({ zaken: ZAKEN, start, aantal: 5, toeval: () => 0.5 });
+    const drie = maakFoodwalk({ zaken: ZAKEN, start, aantal: 3, toeval: vastToeval(11) });
+    const vijf = maakFoodwalk({ zaken: ZAKEN, start, aantal: 5, toeval: vastToeval(11) });
     if (drie && !vijf) slechter++;
   }
   eis(slechter === 0, 'om vijf vragen levert nooit niets waar drie wel lukt', `${slechter}`);
@@ -371,7 +371,7 @@ const menu = [...kandidaten.entries()]
         zaken: ZAKEN,
         start: { latitude: stad.latitude, longitude: stad.longitude },
         aantal: MINIMUM,
-        toeval: () => 0.5,
+        toeval: vastToeval(11),
       }) !== null
   );
 

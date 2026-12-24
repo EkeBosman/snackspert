@@ -13,6 +13,7 @@ import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { router } from 'expo-router';
 import { useIsFocused } from '@react-navigation/native';
 import { Ionicons } from '@expo/vector-icons';
+import { Restaurant } from '../../types';
 import { useRestaurants } from '../../hooks/useRestaurants';
 import { useUserLocation } from '../../hooks/useUserLocation';
 import { Colors, FontSize, Spacing } from '../../constants/theme';
@@ -36,6 +37,11 @@ interface Startpunt {
   naam: string;
   latitude: number;
   longitude: number;
+  /**
+   * Bij een stad: alle zaken daar, zodat de wandeling overal in die stad kan
+   * beginnen. Bij "hier in de buurt" leeg — dan telt juist de afstand tot jou.
+   */
+  zaken?: Restaurant[];
 }
 
 export default function FoodwalkScherm() {
@@ -82,12 +88,16 @@ export default function FoodwalkScherm() {
    * een achtste van de afstand; de mediaan merkt er niets van.
    */
   const steden = useMemo(() => {
-    const perStad = new Map<string, { lats: number[]; lngs: number[]; landen: string[] }>();
+    const perStad = new Map<
+      string,
+      { lats: number[]; lngs: number[]; landen: string[]; zaken: Restaurant[] }
+    >();
     for (const r of restaurants) {
       if (!heeftPlek(r) || !r.stad) continue;
-      const huidig = perStad.get(r.stad) ?? { lats: [], lngs: [], landen: [] };
+      const huidig = perStad.get(r.stad) ?? { lats: [], lngs: [], landen: [], zaken: [] };
       huidig.lats.push(r.latitude);
       huidig.lngs.push(r.longitude);
+      huidig.zaken.push(r);
       if (r.land) huidig.landen.push(r.land);
       perStad.set(r.stad, huidig);
     }
@@ -99,6 +109,7 @@ export default function FoodwalkScherm() {
         land: meestVoorkomend(v.landen) || 'Nederland',
         latitude: mediaan(v.lats),
         longitude: mediaan(v.lngs),
+        zaken: v.zaken,
       }))
       // Alleen steden waar het ook echt lukt. Een vast toeval, zodat het menu
       // er bij elke tekenbeurt hetzelfde uitziet.
@@ -106,8 +117,12 @@ export default function FoodwalkScherm() {
         maakFoodwalk({
           zaken: restaurants,
           start: { latitude: stad.latitude, longitude: stad.longitude },
+          beginUit: stad.zaken,
           aantal: MINIMUM_PER_STAD,
-          toeval: () => 0.5,
+          // Vast maar wél wisselend: elke poging moet een ander beginpunt
+          // kunnen pakken, terwijl het menu er bij elke tekenbeurt hetzelfde
+          // uitziet.
+          toeval: vasteReeks(),
         }) !== null
       )
       .sort((a, b) => b.aantal - a.aantal);
@@ -174,7 +189,12 @@ export default function FoodwalkScherm() {
     // Het aantal gaat uitdrukkelijk mee, zodat een tik op 3 meteen een route
     // van drie geeft en niet pas bij het volgende rondje.
     (vanaf: Startpunt, hoeveel: number = aantal) => {
-      const nieuw = maakFoodwalk({ zaken: restaurants, start: vanaf, aantal: hoeveel });
+      const nieuw = maakFoodwalk({
+        zaken: restaurants,
+        start: vanaf,
+        beginUit: vanaf.zaken,
+        aantal: hoeveel,
+      });
       setWalk(nieuw);
       setGeenRoute(nieuw === null);
     },
@@ -437,6 +457,15 @@ export default function FoodwalkScherm() {
       </Modal>
     </View>
   );
+}
+
+/** Een voorspelbare reeks tussen 0 en 1, voor keuzes die stabiel moeten zijn. */
+function vasteReeks(): () => number {
+  let x = 123456789;
+  return () => {
+    x = (x * 48271) % 2147483647;
+    return x / 2147483647;
+  };
 }
 
 /** Het land dat het vaakst bij een stad hoort; losse uitschieters tellen niet. */

@@ -25,8 +25,13 @@ export interface FoodwalkOpties {
   aantal?: number;
   /** Hoe ver de eerste halte van het startpunt mag liggen. */
   straalKm?: number;
-  /** Hoe ver twee opeenvolgende haltes uit elkaar mogen liggen. */
+  /**
+   * Hoe ver twee opeenvolgende haltes uit elkaar mogen liggen. Normaal
+   * berekend uit het urenbudget; alleen de tests zetten hem vast.
+   */
   stapKm?: number;
+  /** Ondergrens voor die afstand, waar de zaken ver uit elkaar liggen. */
+  stapMinimumKm?: number;
   /** De hele wandeling hoogstens zo lang. */
   maxKm?: number;
   /**
@@ -34,6 +39,17 @@ export interface FoodwalkOpties {
    * en zodat "nog een keer" in de app telkens iets anders oplevert.
    */
   toeval?: () => number;
+  /** Hoeveel kandidaten er per volgende halte in de loting zitten. */
+  loting?: number;
+  /**
+   * Waar de wandeling mag beginnen, als dat niet "dicht bij het startpunt" is.
+   *
+   * Kies je een stad, dan hoor je overal in die stad te kunnen beginnen — niet
+   * alleen binnen een kilometer van het middelpunt. Dat scheelde in Amsterdam
+   * het verschil tussen 90 en alle 296 zaken die ooit in een rondje opduiken.
+   * Bij "hier in de buurt" blijft dit leeg: dan telt de straal juist wél.
+   */
+  beginUit?: Restaurant[];
 }
 
 /** Een rustige wandelaar die ook oversteekt en zoekt: 4 km/u. */
@@ -66,10 +82,10 @@ export const MAX_KM = 4;
  * de acht, en New York van drie naar dertien van de vijftien. Verder oprekken
  * levert nauwelijks meer op, dus daar houdt het op.
  */
-export const TREDES: Array<{ straalKm: number; stapKm: number }> = [
-  { straalKm: STRAAL_KM, stapKm: STAP_KM },
-  { straalKm: 2.5, stapKm: 1.5 },
-  { straalKm: 4, stapKm: 2 },
+export const TREDES: Array<{ straalKm: number; stapMinimumKm: number }> = [
+  { straalKm: STRAAL_KM, stapMinimumKm: STAP_KM },
+  { straalKm: 2.5, stapMinimumKm: 1.5 },
+  { straalKm: 4, stapMinimumKm: 2 },
 ];
 
 /*
@@ -85,6 +101,16 @@ export const TREDES: Array<{ straalKm: number; stapKm: number }> = [
 
 /** Minder dan dit is geen wandeling. */
 export const MINIMUM_HALTES = 3;
+
+/**
+ * Hoe vaak we het opnieuw proberen met een ander beginpunt.
+ *
+ * De eerste halte wordt geloot uit alles wat in aanmerking komt. Valt dat op
+ * een zaak waar niets omheen ligt, dan strandt de wandeling — terwijl er vanaf
+ * de buurman wél een rondje te maken is. Eén ongelukkige gok mag geen "hier
+ * valt niet te wandelen" opleveren.
+ */
+const POGINGEN = 12;
 
 export function heeftPlek(r: Restaurant): r is ZaakMetPlek {
   return typeof r.latitude === 'number' && typeof r.longitude === 'number';
@@ -120,8 +146,10 @@ export function maakFoodwalk(opties: FoodwalkOpties): Foodwalk | null {
   const gevraagd = opties.aantal ?? 5;
   for (let hoeveel = gevraagd; hoeveel >= MINIMUM_HALTES; hoeveel--) {
     for (const trede of TREDES) {
-      const walk = maakFoodwalkPoging({ ...opties, ...trede, aantal: hoeveel });
-      if (walk) return walk;
+      for (let poging = 0; poging < POGINGEN; poging++) {
+        const walk = maakFoodwalkPoging({ ...opties, ...trede, aantal: hoeveel });
+        if (walk) return walk;
+      }
     }
   }
   return null;
@@ -134,29 +162,47 @@ export function maakFoodwalkPoging(opties: FoodwalkOpties): Foodwalk | null {
     start,
     aantal = 5,
     straalKm = STRAAL_KM,
-    stapKm = STAP_KM,
     maxKm = MAX_KM,
     toeval = Math.random,
+    loting = LOTING,
+    beginUit,
   } = opties;
+
+  /*
+   * Hoe ver twee opeenvolgende haltes uit elkaar mogen liggen.
+   *
+   * Het urenbudget gedeeld door het aantal stappen: drie haltes zijn twee
+   * stappen van een halfuur, vijf haltes vier stappen van een kwartier. Zo
+   * blijft de wandeling even lang, maar krijgt een kort rondje veel meer
+   * mogelijke combinaties — en dat is waar het om gaat bij "nog een rondje".
+   *
+   * De trede blijft de ondergrens: waar de zaken ver uit elkaar liggen mag er
+   * verder gelopen worden dan het budget alleen zou toestaan.
+   */
+  const stapKm =
+    opties.stapKm ??
+    Math.max(maxKm / Math.max(1, aantal - 1), opties.stapMinimumKm ?? STAP_KM);
 
   const kandidaten = zaken.filter(heeftPlek);
   const binnenStraal = kandidaten.filter(
     z => afstandKm(start.latitude, start.longitude, z.latitude, z.longitude) <= straalKm
   );
-  if (binnenStraal.length < aantal) return null;
+
+  // Waar mag de eerste halte vandaan komen, en waar de rest?
+  const beginKandidaten = beginUit ? beginUit.filter(heeftPlek) : binnenStraal;
+  if (beginKandidaten.length === 0) return null;
 
   const haltes: Halte[] = [];
   const gebruikteSlugs = new Set<string>();
   const gebruikteCategorieen = new Set<string>();
 
-  // De eerste halte: de dichtstbijzijnde zaken zijn het prettigst om bij te
-  // beginnen, maar niet altijd dezelfde. Daarom loten uit de dichtste paar.
-  const opAfstand = [...binnenStraal].sort(
-    (a, b) =>
-      afstandKm(start.latitude, start.longitude, a.latitude, a.longitude) -
-      afstandKm(start.latitude, start.longitude, b.latitude, b.longitude)
-  );
-  const eerste = kiesUit(opAfstand.slice(0, LOTING), toeval);
+  // De eerste halte: loten uit álles binnen de straal.
+  //
+  // Hier stonden eerst de vijf dichtstbijzijnde. Gemeten pakte dat beroerd uit:
+  // in Amsterdam leverde dat vijf mogelijke beginpunten op, en kwamen 35 van de
+  // 296 zaken ooit in een wandeling voor. De andere 261 nooit. Een stad vol
+  // zaken hoort juist eindeloos veel rondjes te geven.
+  const eerste = kiesUit(beginKandidaten, toeval);
   if (!eerste) return null;
 
   haltes.push({ zaak: eerste, vanafVorigeKm: 0 });
@@ -165,7 +211,10 @@ export function maakFoodwalkPoging(opties: FoodwalkOpties): Foodwalk | null {
   while (haltes.length < aantal) {
     const vorige = haltes[haltes.length - 1].zaak;
 
-    const bereikbaar = binnenStraal.filter(
+    // Vanaf hier telt alleen nog de stap vanaf de vorige halte. Begin je aan
+    // de rand van de stad, dan mag de wandeling gewoon verder die kant op.
+    const verder = beginUit ? kandidaten : binnenStraal;
+    const bereikbaar = verder.filter(
       z =>
         !gebruikteSlugs.has(z.slug) &&
         afstandKm(vorige.latitude, vorige.longitude, z.latitude, z.longitude) <= stapKm
@@ -185,7 +234,10 @@ export function maakFoodwalkPoging(opties: FoodwalkOpties): Foodwalk | null {
       const dB = afstandKm(vorige.latitude, vorige.longitude, b.latitude, b.longitude);
       return dA - dB - (a.sterren - b.sterren) * 0.1;
     });
-    const volgende = kiesUit(gesorteerd.slice(0, LOTING), toeval);
+    // Hoe meer er in de buurt ligt, hoe ruimer de loting. In een drukke buurt
+    // mag de keuze groot zijn; in een rustige pakken we wat er is.
+    const hoeveelInDeLoting = Math.max(loting, Math.ceil(gesorteerd.length / 3));
+    const volgende = kiesUit(gesorteerd.slice(0, hoeveelInDeLoting), toeval);
     if (!volgende) break;
 
     const erbij = afstandKm(
