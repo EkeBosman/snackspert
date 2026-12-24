@@ -7,7 +7,7 @@ import {
   ScrollView,
   ActivityIndicator,
   Modal,
-  FlatList,
+  SectionList,
 } from 'react-native';
 import MapView, { Marker, Polyline, PROVIDER_GOOGLE } from 'react-native-maps';
 import { router } from 'expo-router';
@@ -82,12 +82,13 @@ export default function FoodwalkScherm() {
    * een achtste van de afstand; de mediaan merkt er niets van.
    */
   const steden = useMemo(() => {
-    const perStad = new Map<string, { lats: number[]; lngs: number[] }>();
+    const perStad = new Map<string, { lats: number[]; lngs: number[]; landen: string[] }>();
     for (const r of restaurants) {
       if (!heeftPlek(r) || !r.stad) continue;
-      const huidig = perStad.get(r.stad) ?? { lats: [], lngs: [] };
+      const huidig = perStad.get(r.stad) ?? { lats: [], lngs: [], landen: [] };
       huidig.lats.push(r.latitude);
       huidig.lngs.push(r.longitude);
+      if (r.land) huidig.landen.push(r.land);
       perStad.set(r.stad, huidig);
     }
     return [...perStad.entries()]
@@ -95,6 +96,7 @@ export default function FoodwalkScherm() {
       .map(([naam, v]) => ({
         naam,
         aantal: v.lats.length,
+        land: meestVoorkomend(v.landen) || 'Nederland',
         latitude: mediaan(v.lats),
         longitude: mediaan(v.lngs),
       }))
@@ -110,6 +112,32 @@ export default function FoodwalkScherm() {
       )
       .sort((a, b) => b.aantal - a.aantal);
   }, [restaurants]);
+
+  /**
+   * De steden gegroepeerd per land, Nederland bovenaan.
+   *
+   * Drieëndertig steden achter elkaar is een lange lijst om doorheen te
+   * zoeken, en bijna iedereen die hem opent zoekt een Nederlandse stad.
+   */
+  const perLand = useMemo(() => {
+    const groepen = new Map<string, typeof steden>();
+    for (const stad of steden) {
+      const rij = groepen.get(stad.land) ?? [];
+      rij.push(stad);
+      groepen.set(stad.land, rij);
+    }
+    return [...groepen.entries()]
+      .map(([land, data]) => ({
+        title: land,
+        data,
+        totaal: data.reduce((t, s) => t + s.aantal, 0),
+      }))
+      .sort((a, b) => {
+        if (a.title === 'Nederland') return -1;
+        if (b.title === 'Nederland') return 1;
+        return b.totaal - a.totaal;
+      });
+  }, [steden]);
 
   /**
    * Zet het beeld zo dat de hele route erin past.
@@ -386,9 +414,13 @@ export default function FoodwalkScherm() {
                 <Ionicons name="close" size={24} color={Colors.text} />
               </TouchableOpacity>
             </View>
-            <FlatList
-              data={steden}
+            <SectionList
+              sections={perLand}
               keyExtractor={s => s.naam}
+              stickySectionHeadersEnabled={false}
+              renderSectionHeader={({ section }) => (
+                <Text style={styles.landKop}>{section.title}</Text>
+              )}
               renderItem={({ item }) => (
                 <TouchableOpacity
                   style={styles.stadRegel}
@@ -405,6 +437,21 @@ export default function FoodwalkScherm() {
       </Modal>
     </View>
   );
+}
+
+/** Het land dat het vaakst bij een stad hoort; losse uitschieters tellen niet. */
+function meestVoorkomend(waarden: string[]): string | null {
+  const telling = new Map<string, number>();
+  for (const w of waarden) telling.set(w, (telling.get(w) ?? 0) + 1);
+  let beste: string | null = null;
+  let hoogste = 0;
+  for (const [w, n] of telling) {
+    if (n > hoogste) {
+      hoogste = n;
+      beste = w;
+    }
+  }
+  return beste;
 }
 
 function mediaan(getallen: number[]): number {
@@ -605,6 +652,16 @@ const styles = StyleSheet.create({
     borderBottomColor: Colors.border,
   },
   modalTitel: { fontSize: FontSize.lg, fontWeight: '700', color: Colors.text },
+  landKop: {
+    fontSize: FontSize.xs,
+    fontWeight: '700',
+    color: Colors.textLight,
+    textTransform: 'uppercase',
+    letterSpacing: 0.6,
+    paddingHorizontal: Spacing.md,
+    paddingTop: Spacing.md,
+    paddingBottom: 6,
+  },
   stadRegel: {
     flexDirection: 'row',
     alignItems: 'center',
