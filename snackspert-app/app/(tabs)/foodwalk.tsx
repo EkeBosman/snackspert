@@ -1,4 +1,4 @@
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   View,
   Text,
@@ -44,6 +44,12 @@ export default function FoodwalkScherm() {
   const [bezig, setBezig] = useState(false);
   const [stadMenuOpen, setStadMenuOpen] = useState(false);
 
+  const kaartRef = useRef<MapView | null>(null);
+  const paginaRef = useRef<ScrollView | null>(null);
+  // Terwijl een vinger op de kaart ligt mag de pagina niet meescrollen; anders
+  // vecht het verslepen van de kaart met het scrollen van het scherm.
+  const [paginaScrollt, setPaginaScrollt] = useState(true);
+
   // Steden met genoeg zaken om te wandelen, met hun middelpunt als startpunt.
   const steden = useMemo(() => {
     const perStad = new Map<string, { lat: number; lng: number; n: number }>();
@@ -65,6 +71,14 @@ export default function FoodwalkScherm() {
       }))
       .sort((a, b) => b.aantal - a.aantal);
   }, [restaurants]);
+
+  // initialRegion geldt alleen bij het opbouwen van de kaart. Zonder dit bleef
+  // hij bij een tweede route staan waar hij stond — een wandeling in Utrecht
+  // met het beeld nog op Amsterdam.
+  useEffect(() => {
+    if (!walk) return;
+    kaartRef.current?.animateToRegion(gebiedVoor(walk), 500);
+  }, [walk]);
 
   const genereer = useCallback(
     (vanaf: Startpunt) => {
@@ -114,7 +128,11 @@ export default function FoodwalkScherm() {
 
   return (
     <View style={styles.scherm}>
-      <ScrollView contentContainerStyle={styles.inhoud}>
+      <ScrollView
+        ref={paginaRef}
+        contentContainerStyle={styles.inhoud}
+        scrollEnabled={paginaScrollt}
+      >
         {!walk && (
           <View style={styles.uitleg}>
             <Ionicons name="walk" size={40} color={Colors.primary} />
@@ -178,13 +196,18 @@ export default function FoodwalkScherm() {
               </Text>
             </View>
 
-            <View style={styles.kaartVak}>
+            <View
+              style={styles.kaartVak}
+              onTouchStart={() => setPaginaScrollt(false)}
+              onTouchEnd={() => setPaginaScrollt(true)}
+              onTouchCancel={() => setPaginaScrollt(true)}
+            >
               {inBeeld && (
               <MapView
+                ref={kaartRef}
                 provider={PROVIDER_GOOGLE}
                 style={styles.kaart}
                 initialRegion={gebiedVoor(walk)}
-                pointerEvents="none"
               >
                 <Polyline
                   coordinates={walk.haltes.map(h => ({
