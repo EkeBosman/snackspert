@@ -283,31 +283,6 @@ export default function FoodwalkScherm() {
               )}
             </View>
 
-            {walk.haltes.map((h, i) => (
-              <TouchableOpacity
-                key={h.zaak.slug}
-                style={styles.halte}
-                activeOpacity={0.7}
-                onPress={() =>
-                  router.push({ pathname: '/restaurant/[id]', params: { id: h.zaak.slug } })
-                }
-              >
-                <View style={styles.halteNummer}>
-                  <Text style={styles.halteNummerTekst}>{i + 1}</Text>
-                </View>
-                <View style={styles.halteTekst}>
-                  <Text style={styles.halteNaam} numberOfLines={1}>
-                    {h.zaak.naam}
-                  </Text>
-                  <Text style={styles.halteOnder} numberOfLines={1}>
-                    {h.zaak.categorieen.join(' · ') || 'Snackbar'}
-                    {i > 0 && ` · ${Math.round(h.vanafVorigeKm * 1000)} m lopen`}
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
-              </TouchableOpacity>
-            ))}
-
             <View style={styles.keuzeBalk}>
               <Text style={styles.keuzeLabel}>Aantal zaken</Text>
               <View style={styles.keuzeKnoppen}>
@@ -338,6 +313,32 @@ export default function FoodwalkScherm() {
               <Ionicons name="shuffle" size={18} color={Colors.primary} />
               <Text style={styles.knopTweedeTekst}>Nog een rondje</Text>
             </TouchableOpacity>
+
+            {walk.haltes.map((h, i) => (
+              <TouchableOpacity
+                key={h.zaak.slug}
+                style={styles.halte}
+                activeOpacity={0.7}
+                onPress={() =>
+                  router.push({ pathname: '/restaurant/[id]', params: { id: h.zaak.slug } })
+                }
+              >
+                <View style={styles.halteNummer}>
+                  <Text style={styles.halteNummerTekst}>{i + 1}</Text>
+                </View>
+                <View style={styles.halteTekst}>
+                  <Text style={styles.halteNaam} numberOfLines={1}>
+                    {h.zaak.naam}
+                  </Text>
+                  <Text style={styles.halteOnder} numberOfLines={1}>
+                    {h.zaak.categorieen.join(' · ') || 'Snackbar'}
+                    {i > 0 && ` · ${Math.round(h.vanafVorigeKm * 1000)} m lopen`}
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={Colors.textLight} />
+              </TouchableOpacity>
+            ))}
+
           </>
         )}
       </ScrollView>
@@ -459,7 +460,8 @@ const styles = StyleSheet.create({
     borderColor: Colors.border,
     paddingVertical: 14,
     borderRadius: 12,
-    marginTop: Spacing.md,
+    marginTop: Spacing.xs,
+    marginBottom: Spacing.md,
   },
 
   keuzeBalk: {
