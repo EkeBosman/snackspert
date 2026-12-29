@@ -8,6 +8,7 @@ import {
   TouchableOpacity,
   Modal,
   FlatList,
+  Platform,
 } from 'react-native';
 import MapView, { Marker, PROVIDER_GOOGLE, Region } from 'react-native-maps';
 import { router } from 'expo-router';
@@ -18,6 +19,7 @@ import { useFavorites } from '../../contexts/FavoritesContext';
 import { useEngagement } from '../../contexts/EngagementContext';
 import { useUserLocation } from '../../hooks/useUserLocation';
 import { afstandKm } from '../../utils/afstand';
+import { meldFout, spoor } from '../../services/foutmelding';
 import { FilterMenu } from '../../components/FilterMenu';
 import { LocationFilter } from '../../components/LocationFilter';
 import { StarRating } from '../../components/StarRating';
@@ -229,6 +231,39 @@ export default function MapScreen() {
     [restaurantsOpKaart, isVisited, kiesZaak]
   );
 
+  /**
+   * Meten of de kaart daadwerkelijk tekent.
+   *
+   * Zes melders op vier merken zien een leeg vlak waar de kaart hoort te
+   * staan, terwijl de lijst gewoon werkt. Redeneren heeft ons vorige week de
+   * verkeerde kant op gestuurd, dus laten we de app het zelf vertellen.
+   */
+  const kaartKlaar = useRef(false);
+  const kaartGetekend = useRef(false);
+
+  useEffect(() => {
+    if (restaurantsOpKaart.length === 0) return;
+    const timer = setTimeout(() => {
+      if (kaartGetekend.current) return;
+      meldFout(
+        new Error(
+          kaartKlaar.current
+            ? 'Kaart aangemaakt maar nooit getekend'
+            : 'Kaart is niet eens aangemaakt'
+        ),
+        'kaart-blijft-leeg',
+        {
+          aangemaakt: kaartKlaar.current,
+          getekend: kaartGetekend.current,
+          pins: restaurantsOpKaart.length,
+          platform: Platform.OS,
+          platformVersie: String(Platform.Version),
+        }
+      );
+    }, 10000);
+    return () => clearTimeout(timer);
+  }, [restaurantsOpKaart.length]);
+
   const gebiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gebiedGewijzigd = useCallback((gebied: Region) => {
     if (gebiedTimer.current) clearTimeout(gebiedTimer.current);
@@ -431,6 +466,17 @@ export default function MapScreen() {
         showsCompass
         mapType="standard"
         onRegionChangeComplete={gebiedGewijzigd}
+        onMapReady={() => {
+          kaartKlaar.current = true;
+          spoor('kaart-aangemaakt');
+        }}
+        // Alleen Android: vuurt zodra de kaart echt getekend is. Blijft dit
+        // uit terwijl de kaart wel is aangemaakt, dan wordt hij opgebouwd maar
+        // krijgt hij geen tegels — wat een geweigerde sleutel precies doet.
+        onMapLoaded={() => {
+          kaartGetekend.current = true;
+          spoor('kaart-getekend');
+        }}
       >
         {pins}
       </MapView>
