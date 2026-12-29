@@ -19,6 +19,7 @@ import { useFavorites } from '../../contexts/FavoritesContext';
 import { useEngagement } from '../../contexts/EngagementContext';
 import { useUserLocation } from '../../hooks/useUserLocation';
 import { afstandKm } from '../../utils/afstand';
+import { useIsFocused } from '@react-navigation/native';
 import { meldFout, spoor } from '../../services/foutmelding';
 import { FilterMenu } from '../../components/FilterMenu';
 import { LocationFilter } from '../../components/LocationFilter';
@@ -240,11 +241,21 @@ export default function MapScreen() {
    */
   const kaartKlaar = useRef(false);
   const kaartGetekend = useRef(false);
+  const kaartMaat = useRef({ breedte: 0, hoogte: 0 });
+  const alGemeld = useRef(false);
+  const inBeeld = useIsFocused();
 
   useEffect(() => {
+    // Alleen meten terwijl dit tabblad echt in beeld staat. De eerste versie
+    // startte de klok zodra de pins binnen waren, en meldde dus ook kaarten
+    // die niemand bekeek: de eerste melding kwam van iemand die in de lijst
+    // een recensie zat te lezen.
+    if (!inBeeld || alGemeld.current) return;
     if (restaurantsOpKaart.length === 0) return;
+
     const timer = setTimeout(() => {
-      if (kaartGetekend.current) return;
+      if (kaartGetekend.current || alGemeld.current) return;
+      alGemeld.current = true;
       meldFout(
         new Error(
           kaartKlaar.current
@@ -255,14 +266,19 @@ export default function MapScreen() {
         {
           aangemaakt: kaartKlaar.current,
           getekend: kaartGetekend.current,
+          // Een kaart zonder afmetingen wordt wel aangemaakt maar tekent
+          // nooit, en vraagt ook nooit tegels op. Dat past op nul aanvragen
+          // bij Google.
+          breedte: kaartMaat.current.breedte,
+          hoogte: kaartMaat.current.hoogte,
           pins: restaurantsOpKaart.length,
           platform: Platform.OS,
           platformVersie: String(Platform.Version),
         }
       );
-    }, 10000);
+    }, 12000);
     return () => clearTimeout(timer);
-  }, [restaurantsOpKaart.length]);
+  }, [inBeeld, restaurantsOpKaart.length]);
 
   const gebiedTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const gebiedGewijzigd = useCallback((gebied: Region) => {
@@ -475,7 +491,14 @@ export default function MapScreen() {
         // krijgt hij geen tegels — wat een geweigerde sleutel precies doet.
         onMapLoaded={() => {
           kaartGetekend.current = true;
-          spoor('kaart-getekend');
+          spoor('kaart-getekend', {
+            breedte: kaartMaat.current.breedte,
+            hoogte: kaartMaat.current.hoogte,
+          });
+        }}
+        onLayout={e => {
+          const { width, height } = e.nativeEvent.layout;
+          kaartMaat.current = { breedte: Math.round(width), hoogte: Math.round(height) };
         }}
       >
         {pins}
